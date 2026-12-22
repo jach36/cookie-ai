@@ -44,8 +44,24 @@ services:
       - ${USERPROFILE}/.cookie-ai/ngrok-policy.yml:/etc/ngrok/policy.yml:ro
 
     restart: unless-stopped
-    
+  
+  ollama:
+    image: ollama/ollama:latest
+    container_name: cookie-ollama
+
+    ports:
+      - "127.0.0.1:11434:11434"
+
+    volumes:
+      - ollama_models:/root/.ollama
+
+    environment:
+      - OLLAMA_KEEP_ALIVE=30m
+
+    restart: unless-stopped
+
 volumes:
   cookie_modules:
   cookie_database:
   cookie_runtime:
+  ollama_models:
