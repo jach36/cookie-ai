@@ -1,0 +1,51 @@
+services:
+  cookie-ai:
+    build: .
+    image: cookie-ai:latest
+    container_name: cookie-ai
+    
+    command: >
+      sh -c "npx wrangler d1 migrations apply DB
+      --local
+      --config wrangler.local.jsonc
+      --persist-to .wrangler/state
+      && npm run dev -- --hostname 0.0.0.0"
+
+    ports:
+      - "127.0.0.1:5173:5173"
+
+    volumes:
+      - .:/app
+      - cookie_modules:/app/node_modules
+      - cookie_database:/app/.wrangler
+      - cookie_runtime:/app/.vinext
+
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+
+    restart: unless-stopped
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: cookie-ngrok
+
+    depends_on:
+      - cookie-ai
+
+    env_file:
+      - ${USERPROFILE}/.cookie-ai/ngrok.env
+
+    command:
+      - http
+      - http://cookie-ai:5173
+      - --traffic-policy-file=/etc/ngrok/policy.yml
+      - --inspect=false
+
+    volumes:
+      - ${USERPROFILE}/.cookie-ai/ngrok-policy.yml:/etc/ngrok/policy.yml:ro
+
+    restart: unless-stopped
+    
+volumes:
+  cookie_modules:
+  cookie_database:
+  cookie_runtime:
