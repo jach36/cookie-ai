@@ -5,6 +5,21 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+    
+    // Simulate an authenticated owner during local development.
+    const url = new URL(request.url);
+
+    if (
+      env.LOCAL_DEMO === "true" &&
+      ["localhost", "127.0.0.1"].includes(url.hostname)
+    ) {
+      const headers = new Headers(request.headers);
+
+      headers.set("oai-authenticated-user-id", "local-developer");
+      headers.set("oai-authenticated-user-email", "demo@example.com");
+
+      request = new Request(request, { headers });
+    }
     if (/^\/(counter$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and

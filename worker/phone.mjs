@@ -25,7 +25,8 @@ export async function route(req,env){
  const input=(data.get('SpeechResult')||'').slice(0,260)
  const key=u.searchParams.get('step')
  const id=crypto.randomUUID()
- const action=u.origin+u.pathname+'?step='+id
+const baseUrl = env.PUBLIC_BASE_URL || u.origin
+const action = baseUrl + u.pathname + '?step=' + id
  let hops=0
  const ask=async(text,state={})=>{
   if(hops>=9)return finish(text+' Thanks for calling Iverson Cookies.')
@@ -44,7 +45,11 @@ export async function route(req,env){
  if(row.result==='wait'){
   if(hops>=9){await sql('DELETE FROM checks WHERE id=?',key).run();return finish('Sorry, I couldn’t reach the counter. Please try again later.')}
   await sql("UPDATE checks SET payload=? WHERE id=? AND result='wait'",JSON.stringify({...prior,hops,polls:prior.polls+1}),key).run()
-  return hold(u.href,prior.question,prior.polls+1)
+  return hold(
+    baseUrl + u.pathname + u.search,
+    prior.question,
+    prior.polls + 1
+    )
  }
  await sql('DELETE FROM checks WHERE id=?',key).run()
  if(row.result!=='talk'){
