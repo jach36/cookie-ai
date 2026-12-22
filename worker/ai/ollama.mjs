@@ -20,7 +20,7 @@ export async function generateResponse(
         num_predict: 80,
       },
     }),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(30000),
   });
 
   if (!response.ok) {
