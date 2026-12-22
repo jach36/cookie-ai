@@ -1,0 +1,309 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Cookie | Iverson Cookies</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:960px;padding:30px 18px;background:#faf3e6;color:#442719;font:16px/1.45 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1,h2{font:normal 40px Georgia;margin:10px 0}h2{font-size:29px}small{font:bold 12px system-ui;letter-spacing:1.6px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px;margin:22px 0}section{border-radius:24px;padding:24px;background:white}#caller{background:#402419;color:#fff5dd}button,input,select{border:0;border-radius:12px;font:inherit;padding:14px;background:#f5ecde;color:#402419;max-width:100%}button{cursor:pointer;font-weight:650}button:hover{filter:brightness(.93)}button:disabled{opacity:.5;cursor:default}nav button{padding:9px 13px}button.active,.yes{background:#14604e;color:white}label{display:block;margin:14px 0}select,#send,#cancel,#yes,#no{width:100%;margin:5px 0}input{width:105px}#send{background:#ffca77}#no{background:#fbe1d5;color:#862d17}#answer,#question{font:24px/1.35 Georgia;margin:18px 0}#timer{font-weight:bold;color:#ac4818}#store.live{box-shadow:inset 0 0 0 4px #edab41}footer,p{font-size:15px}#link{overflow-wrap:anywhere;color:#165b48}
+</style>
+<header><div><small>IVERSON COOKIES / DEMO</small><h1>Cookie 🍪</h1></div><nav><button data-mode="both">Both</button><button data-mode="caller">Caller</button><button data-mode="store">Counter</button></nav></header>
+<div id="link"></div>
+<main><section id="caller"><small>01 / CALLER</small><h2>Check availability</h2>
+<button id="mic" class="yes" style="width:100%;text-align:center">Start voice call</button><p id="phase" role="status">Microphone off</p>
+<p>Try “Are there two Snickerdoodles left?” Wait for “Listening…” to reply. Say “goodbye” to finish. Your browser may send audio to its speech service.</p>
+<form id="say" class="row"><input style="flex:1;min-width:130px" id="words" placeholder="Or type your reply" aria-label="Your reply"><button>Send</button></form><details><summary>Store hours &amp; demo settings</summary>Eastern time · Mon–Sat 10 AM–8 PM · Sun noon–6 PM. Dec 24–25, 2026 unconfirmed.<label><input style="width:auto" id="daytest" type="checkbox"> Simulate an open afternoon</label><label><input style="width:auto" id="preview" type="checkbox"> Simulate 15 minutes to closing</label>Leave both off for the actual Eastern clock. Closing warnings start 30 minutes before close.</details><p>Demo only. Never say or type card details.</p><p id="heard"></p><form hidden id="form"><label>Flavor<select id="flavor"><option>Snickerdoodles</option><option>Chocolate chip cookies</option><option>Oatmeal raisin cookies</option><option>Butter crunch cookies</option><option>Peanut butter cookies</option><option>Chocolate chip cookies with pecan</option><option>Double fudge cookies</option><option>Chocolate chip cookies with walnut</option><option>Snickerdoodles with pecan</option><option>Macadamia white chocolate cookies</option><option>Almond butter crunch cookies with pecan</option></select></label>
+<label>Package size<select id="price"><option value="">Caller hasn’t said yet</option><option value="5">$5 bag · 7 cookies</option><option value="10">$10 · 14 cookies</option><option value="15">$15 · 21 cookies</option><option value="20">$20 · 28 cookies</option><option value="25">$25 · 35 cookies</option><option value="30">$30 · 42 cookies</option><option value="35">$35 · 49 cookies</option><option value="40">$40 · 56 cookies</option><option value="45">$45 · 63 cookies</option><option value="50">$50 box · 70 cookies</option></select></label>
+<button id="send">Ask about availability</button></form>
+<div id="answer" role="status"></div><button id="cancel" hidden>Hang up</button><button id="voice">Read aloud</button></section>
+<section id="store"><small>02 / BAKERY COUNTER</small><h2>Stock checks</h2><button id="bell">Enable chime</button>
+<div id="question" role="status"></div><div id="timer"></div>
+<div id="actions" hidden><button class="yes" id="yes">Yes, available</button><button id="no">Sold out</button>
+<div id="smaller"><label>Largest size available<select id="left"></select></label><button id="some">Offer smaller size</button></div><button id="short">Not enough for a $5 bag</button>
+<p class="row"><input id="mins" aria-label="Minutes until next batch" type="number" min="1" max="240" value="15"><button id="batch">Minutes to next batch</button></p></div></section></main>
+<footer id="info"></footer><p>Caller controls simulate what a customer would say on the phone. One simulated call at a time. No phone calls, orders, reservations or DoorDash changes. Keep the counter visible for alerts.</p>
+<script>
+const $=id=>document.getElementById(id),online=location.protocol==='http:',base=location.pathname
+let state={id:0},deadline=0,mode=location.hash==='#store'?'store':'both',audio,seen=0,localTimer,busy=false,connected=true
+const explain=online?'Paired demo · Keep this computer running.':'Single-screen demo · Use the microphone or type, then answer at the counter. For two devices, run Start-Cookie.cmd on the PC.'
+function view(m){
+ mode=m;for(const k of ['caller','store'])$(k).hidden=m!=='both'&&m!==k
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.mode===m))
+ if(m==='store')window.speechSynthesis?.cancel()
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.mode==='store'&&active)stopCall();view(b.dataset.mode)});view(mode)
+$('bell').onclick=async()=>{audio??=new AudioContext();await audio.resume();chime();$('bell').textContent='Test chime'}
+function chime(){if(!audio)return;let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=740;g.gain.value=.12;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.35)}
+let active=false,epoch=0,misses=0
+function pauseAudio(){
+ ++epoch
+ const old=session;session=null
+ if(old)old.abort()
+ window.speechSynthesis?.cancel()
+}
+function stopCall(note='Call ended.'){
+ active=false;resetContext();pauseAudio();fl='';amount=0;misses=0
+ $('mic').textContent='Start voice call'
+ $('phase').textContent=note
+}
+function listen(){
+ if(!active||mode==='store'||state.status==='wait'||!connected)return
+ const r=session=new Rec()
+ r.lang='en-US';r.continuous=false;r.interimResults=false
+ $('phase').textContent='Listening…'
+ r.onresult=e=>{
+ if(session!==r)return
+ session=null;misses=0
+ const phrase=e.results[0][0].transcript
+ if(/^(goodbye|bye|hang up|end call|no thanks|no thank you|that.s all|thank you|thanks)[.! ]*$/i.test(phrase.trim())){
+ stopCall();respond('Thanks for calling Iverson Cookies. Goodbye!');return
+ }
+ hear(phrase)
+ }
+ r.onerror=e=>{
+ if(session!==r||e.error==='no-speech')return
+ session=null;stopCall('Microphone issue ('+e.error+'). Try again or type below.')
+ }
+ r.onend=()=>{
+ if(session!==r)return
+ session=null
+ if(++misses>1)stopCall('Paused after silence. Start again when ready.')
+ else respond('Are you still there?')
+ }
+ try{r.start()}catch{session=null;stopCall('Could not start the microphone. Try typing below.')}
+}
+function read(){
+ if(mode==='store')return
+ pauseAudio()
+ const ticket=epoch
+ function next(){
+ if(ticket!==epoch||!active)return
+ if(state.status==='wait'){$('phase').textContent='On hold · microphone off';return}
+ setTimeout(()=>{if(ticket===epoch)listen()},350)
+ }
+ if(!window.speechSynthesis){next();return}
+ if(active)$('phase').textContent='Cookie is speaking…'
+ const u=new SpeechSynthesisUtterance($('answer').textContent)
+ u.lang='en-US';u.onend=next;u.onerror=next
+ speechSynthesis.speak(u)
+}
+$('voice').onclick=read
+function size(n){return n*7/5+' cookies ($'+n+(n===5?' bag':n===50?' box':'')+')'}
+function pack(n,f){return /pecan/.test(f)?'the $'+n+' size of '+f:n*7/5+' '+f}
+
+let asking=false
+function promptSize(){
+ $('send').textContent=$('price').value?'Check with bakery':'Ask about availability'
+ if(asking)$('answer').textContent='How many '+$('flavor').value+' would you like? You can also tell me the bag or box price.'
+}
+$('price').onchange=$('flavor').onchange=promptSize
+const Rec=window.SpeechRecognition||window.webkitSpeechRecognition
+let session=null,reply='',fl='',amount=0
+function respond(t){reply=t;$('answer').textContent=t;read()}
+const menu=['Snickerdoodles','Chocolate chip cookies','Oatmeal raisin cookies','Butter crunch cookies','Peanut butter cookies','Chocolate chip cookies with pecan','Double fudge cookies','Chocolate chip cookies with walnut','Snickerdoodles with pecan','Macadamia white chocolate cookies','Almond butter crunch cookies with pecan']
+let lastFlavor='',lastAmount=0,ambiguous=false
+function resetContext(){offered=confirmTransfer=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
+let offered=false,confirmTransfer=false,requested=0,worth=0,lastWorth=0
+const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+const regular='Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern time.'
+function eastern(now=new Date()){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,Number(p.value)]))
+ return {date:new Date(Date.UTC(parts.year,parts.month-1,parts.day)),minutes:parts.hour*60+parts.minute}
+}
+function schedule(date,minutes){
+ const sun=date.getUTCDay()===0,start=sun?720:600,end=sun?1080:1200
+ const holiday={'2026-12-24':'Christmas Eve','2026-12-25':'Christmas Day'}[date.toISOString().slice(0,10)]
+ const opens=sun?'noon':'10 AM',closes=sun?'6 PM':'8 PM'
+ const blocked=holiday?holiday+' hours haven’t been confirmed. Please check with the bakery before traveling.':minutes<start?'We’re not open yet. We open at '+opens+' Eastern today.':minutes>=end?'We’re closed for today.':''
+ return {holiday,opens,closes,blocked,left:end-minutes,when:'at '+closes+' Eastern'}
+}
+function clockInfo(){
+ const {date,minutes}=eastern()
+ if($('preview').checked)return {...schedule(new Date('2026-12-22T12:00Z'),1185),when:'in 15 minutes'}
+ if($('daytest').checked)return schedule(new Date('2026-12-22T12:00Z'),780)
+ return schedule(date,minutes)
+}
+function hoursAnswer(t){
+ const {date}=eastern()
+ const day=weekdays.findIndex(d=>t.includes(d.toLowerCase()))
+ let label=''
+ if(/christmas|dec(?:ember)? (?:24|25)/.test(t)){
+ const eve=/eve|24/.test(t)
+ return (eve?'Christmas Eve':'Christmas Day')+' hours haven’t been confirmed. Please check with the bakery before traveling.'
+ }
+ if(/tomorrow/.test(t)){date.setUTCDate(date.getUTCDate()+1);label='Tomorrow'}
+ else if(day>=0){date.setUTCDate(date.getUTCDate()+(day-date.getUTCDay()+7)%7);label=weekdays[day]}
+ if(label){
+ const c=schedule(date,780)
+ return c.holiday?c.blocked:label+' we’re scheduled to open at '+c.opens+' and close at '+c.closes+' Eastern.'
+ }
+ const c=clockInfo()
+ if(/hours|schedule/.test(t)&&!/today|now/.test(t))return regular+(c.holiday?' '+c.blocked:'')
+ if(c.holiday)return c.blocked
+ if(/what time|when|hours|how late/.test(t))return (c.blocked?c.blocked+' ':'')+'Today’s hours are '+c.opens+' to '+c.closes+' Eastern.'+(!c.blocked&&c.left<=30?' Please arrive soon.':'')
+ return c.blocked||(c.left<=30?'We’re open, but we close '+c.when+'. Please arrive soon.':'We’re open now. Today’s hours are '+c.opens+' to '+c.closes+' Eastern.')
+}
+$('preview').onchange=()=>{$('daytest').checked=false}
+$('daytest').onchange=()=>{$('preview').checked=false}
+function timing(status){
+ const c=clockInfo()
+ if(c.blocked)return ' '+c.blocked
+ if(c&&c.left<=30&&['yes','some','batch','wait'].includes(status))return ' We close '+c.when+'.'+(status==='yes'||status==='some'?' Please arrive soon.':'')
+ return ''
+}
+function offer(){
+ confirmTransfer=true;offered=false
+ respond('Only prepaid orders can be held. Would you like me to connect you to the owner for prepayment? Please don’t give me any card details.')
+}
+function handoff(){
+ stopCall('Demo transfer · microphone off')
+ $('heard').textContent=''
+ respond('In a live call I’d connect you to the owner now. This demo stops here. No payment or reservation has been made.')
+}
+function intent(t){
+ const yes=/^(yes|yeah|yep|sure|ok|okay|please|go ahead|absolutely|do it)\b/.test(t)
+ const no=/^(no|nope|nah|don.t|do not|not now|never ?mind)\b/.test(t)
+ if((offered||confirmTransfer)&&no){offered=confirmTransfer=false;respond('Okay, nothing is reserved. Thanks for checking with us.');return true}
+ if(/allerg|ingredient/.test(t))return false
+ if(!no&&!/don't|do not|not yet|not now/.test(t)&&(((offered||confirmTransfer)&&yes)||/\b(hold|reserve|prepay|pre pay|pay in advance|set aside|save (them|it)|transfer|connect me|speak to|owner|manager|credit card|pay for|place an order)\b/.test(t))){
+ if(clockInfo().blocked){resetContext();return respond(clockInfo().blocked)||true}
+ if((confirmTransfer||offered)&&yes)handoff();else offer()
+ return true
+ }
+ offered=confirmTransfer=false
+ if(/\b(hours|open|opening|opens|closing|close|closed|schedule|christmas|shut|closes)\b/.test(t)){
+ resetContext();respond(hoursAnswer(t));return true
+ }
+ return false
+}
+
+function hear(raw){
+ if(state.status==='wait'||!connected)return
+ if(/(?:\d[ -]*){4,}|(?:\b(?:one|two|three|four|five|six|seven|eight|nine|zero|oh)\b[ ,.-]*){4,}|card number|security code|cvv/i.test(raw)){stopCall('Microphone off');$('heard').textContent='';return respond('Please don’t share payment details here. This demo cannot take payments.')}
+ let t=raw.toLowerCase().replace(/(\d+)\.00\b/g,'$1').replace(/-/g,' ').replace(/’/g,"'")
+ if(/\b(cancel|start over|never ?mind|forget it)\b/.test(t)){resetContext();return respond('Okay. What would you like to check?')}
+ if(/\b(repeat|say that again)\b/.test(t))return read()
+ if(intent(t))return
+ if(!/card|payment|pay/i.test(raw))$('heard').textContent='You said “'+raw+'”'
+ if(/allerg|ingredients?|nut free|gluten|safe to eat|dairy/.test(t)){resetContext();return respond('I can’t verify ingredients or cross contact. Please ask the bakery directly before ordering.')}
+ if(/\b(hours|open|closing|close|address|located|directions|delivery|refund|speak to|human|manager)\b/.test(t)){resetContext();return respond('I can only check cookie availability in this demo. Please contact the bakery for that.')}
+ if(/\b(what|which|list|tell me)\b.*(flavou?rs|kinds|types|menu)/.test(t))return respond('Our menu includes '+menu.join(', ')+'. Which one should I check?')
+ if(/\b(reserve|buy|place an order|set aside|hold for|pay for)\b/.test(t)){resetContext();return respond('I can check availability, but I can’t reserve cookies or take payment. Which flavor should I check?')}
+ const correction=/actually|make (it|that)|i meant|i mean|instead|change (it|that)/.test(t)
+ if(correction)t=t.split(/actually|i meant|i mean|make (?:it|that)|change (?:it|that) to/).pop()
+ if(/\b(no|not|without|except|don.t|mixed|mix|half)\b/.test(t)){resetContext();return respond('Let’s check one flavor at a time. What would you like?')}
+ const pec=/pecan|peecan/.test(t),wal=/walnut/.test(t),alm=/almond/.test(t)
+ const f=[]
+ if(/snicker\s*doodle|sugar cookie/.test(t))f.push(pec?8:0)
+ if(/choc(?:olate)?\s*chip/.test(t))f.push(pec?5:wal?7:1)
+ if(/oat\s*meal|raisin/.test(t))f.push(2)
+ if(/butter crunch/.test(t)||alm)f.push(alm?10:3)
+ if(/peanut butter/.test(t))f.push(4)
+ if(/fudge/.test(t))f.push(6)
+ if(/macadamia|white chocolate/.test(t))f.push(9)
+ if(f.length>1||pec&&![5,8,10].includes(f[0])||wal&&f[0]!==7||/\b(or|and also)\b/.test(t)){resetContext();return respond('Which one flavor should I check? For pecan, choose chocolate chip, Snickerdoodles or almond butter crunch.')}
+ if(!fl&&!amount&&(correction||/same|another|those again/.test(t))){fl=lastFlavor;amount=lastAmount;worth=lastWorth}
+ if(f.length)fl=menu[f[0]]
+ if(ambiguous&&/^(cookies?|dollars?|bucks?)[!. ]*$/.test(t))t='35 '+t
+ ambiguous=false
+ t=t.replace(/\b(one|a) (bag|box) of /g,'').replace(/\b(smallest|small) (bag|size)/g,'5 dollars').replace(/\b(biggest|largest) (box|size)/g,'50 dollars')
+ const nums='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+ const tens=['','','twenty','thirty','forty','fifty','sixty','seventy']
+ t=t.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy)(?: (one|two|three|four|five|six|seven|eight|nine))?\b/g,(_,a,b)=>String(tens.indexOf(a)*10+(b?nums.indexOf(b):0))).replace(/\b[a-z]+\b/g,w=>nums.includes(w)?String(nums.indexOf(w)):w)
+
+ t=t.replace(/(?:a )?couple(?: of)?/g,'2').replace(/(?:a |1 )?dozen/g,'12')
+ const hits=t.match(/\d+/g)||[]
+ if(/how much|how many (?:cookies )?(?:come|are in|do i get)|price of|cost of/.test(t)){
+ const n=Number(hits[0])
+ if(/pecan/.test(fl))return respond('Please confirm specialty prices with the bakery.')
+ if(hits.length===1&&n>=5&&n<=50&&n%5===0&&!/\d+ cookies/.test(t))return respond('A standard '+n+' dollar size has '+n*7/5+' cookies. Would you like to check a flavor?')
+ return respond('Standard sizes start at seven cookies for five dollars and go up to seventy for fifty. Special prices may vary.')
+ }
+ if(hits.length>1||/\d\.\d|dozen|hundred|couple|bags|boxes/.test(t)){amount=0;return respond('Please give one package price or cookie count. An estimate is fine.')}
+ if(hits.length){
+ const n=Number(hits[0])
+ const dollars=/\$|dollar|buck/.test(t),count=/\d+\s*(cookies?|snicker|chocolate|oatmeal|peanut|butter|almond|sugar|double|macadamia|white)/.test(t)
+ if(!dollars&&!count&&n===35){ambiguous=true;amount=0;return respond('Do you mean 35 cookies or 35 dollars?')}
+ worth=dollars?n:0
+ amount=dollars?Math.ceil(n*7/5):n
+ if(n<1||amount>999){amount=worth=0;return respond('About how many cookies would you like me to check?')}
+ }
+ if(!hits.length&&(/just (any|checking)|not sure|any amount|whatever|don.t know|just curious/.test(t)||fl&&!f.length&&/any|at least one/.test(t))){amount=1;worth=0;t='same'}
+ if(!hits.length&&!f.length&&!/same|those again/.test(t))return respond('Please say the flavor or quantity again.')
+ if(!fl)return respond('Which flavor should I check? You can also ask for the menu.')
+ if(clockInfo().blocked){resetContext();return respond(clockInfo().blocked)}
+ if(!amount)return respond('About how many '+fl+' are you looking for? You can also say just checking.')
+ if(clockInfo().blocked){resetContext();return respond(clockInfo().blocked)||true}
+ requested=amount;lastWorth=worth;worth=0
+ $('flavor').value=fl
+ lastFlavor=fl;lastAmount=amount
+ reply='';fl='';amount=0;asking=false;sync('wait')
+}
+$('say').onsubmit=e=>{e.preventDefault();const v=$('words').value.trim();if(v){pauseAudio();hear(v)};$('words').value=''}
+$('mic').onclick=()=>{
+ if(active){stopCall();if(state.status==='wait')sync('cancel');return}
+ if(!Rec)return respond('Voice input isn’t available here. Type your request below.')
+ if(!connected||state.status==='wait')return
+ active=true;resetContext();$('heard').textContent=''
+ $('mic').textContent='End voice call'
+ respond('Thanks for calling Iverson Cookies! I’m Cookie, the virtual assistant. What flavor can I check for you?')
+}
+function render(s){
+ let changed=s.id!==state.id||s.status!==state.status
+ state=s
+ const pending=s.status==='wait',item=s.dollars?'$'+s.dollars+' worth of '+s.flavor:s.qty===1?'at least one of the '+s.flavor:s.qty+' '+s.flavor
+ if(changed){reply='';fl='';amount=0;asking=false;if(!pending)$('price').value=''}
+ if(pending&&changed){
+ $('flavor').value=s.flavor
+ $('left').value=1
+ }
+ $('info').textContent=explain
+ $('link').textContent=s.url&&mode!=='store'?'On the tablet, open '+s.url+'#store':''
+ $('actions').hidden=$('cancel').hidden=!pending
+ $('send').disabled=$('price').disabled=$('flavor').disabled=pending
+ $('store').classList.toggle('live',pending)
+ $('question').textContent=pending?'Stock check only. Enough for '+item+'?':s.id?'Check closed. Ready for the next caller.':'Waiting for a caller…'
+ if(changed||!s.id&&!reply){
+ const close=clockInfo()
+ offered=['yes','some'].includes(s.status)&&!close.blocked
+ confirmTransfer=false
+ $('answer').textContent=({wait:'Let me check on '+item+'. Please hold.',yes:'The team has enough '+s.flavor+' right now.',no:'Sorry, '+s.flavor+' are sold out.',some:'The team reports '+s.value+' left right now.',batch:close&&close.left<=s.value?'The next batch may not be ready before closing.':'The next batch is expected in about '+s.value+' minutes.',timeout:'I couldn’t reach the counter. Please try again shortly.',cancel:'Call ended.'})[s.status]||'Thanks for calling Iverson Cookies! What flavor can I check for you?'
+ if(s.id&&s.status!=='cancel'){if(close.blocked)$('answer').textContent=close.blocked;else $('answer').textContent+=timing(s.status)}
+ if(offered)$('answer').textContent+=' Availability can change. We only hold prepaid orders. Would you like me to connect you to the owner to prepay? Please don’t share card details with me.'
+ }
+ deadline=Date.now()+(s.remaining??45000)
+ promptSize()
+ $('words').disabled=pending;$('mic').disabled=pending&&!active;$('cancel').hidden=!pending||active
+ if(reply&&!pending)$('answer').textContent=reply
+ if(pending&&seen!==s.id){seen=s.id;chime()}
+ if(changed&&s.id){
+ if(active&&s.status==='cancel')stopCall()
+ if(active&&!pending&&!offered&&!clockInfo().blocked)$('answer').textContent+=' Anything else I can check?'
+ read()
+ }
+ tick()
+}
+function tick(){$('timer').textContent=state.status==='wait'&&connected?'Caller on hold · '+Math.max(0,Math.ceil((deadline-Date.now())/1000))+' seconds left':''}
+setInterval(tick,250)
+async function sync(status,value){
+ if(busy){const id=state.id,token=epoch;if(status)setTimeout(()=>{if(id===state.id&&(status!=='wait'||token===epoch))sync(status,value)},100);return}
+ let data={id:state.id,status,value,qty:requested,dollars:lastWorth,flavor:$('flavor').value}
+ if(!online){
+ clearTimeout(localTimer)
+ if(status==='wait'){localTimer=setTimeout(()=>sync('timeout'),45000);render({...data,id:state.id+1})}
+ else render({...state,status,value})
+ return}
+ busy=true
+ try{
+ const r=await fetch(base+'state',status?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(3500)}:{signal:AbortSignal.timeout(3500)})
+ if(!r.ok&&r.status!==409)throw Error()
+ connected=true;render(await r.json())
+ if(r.status===409)$('info').textContent='This call changed. Check the current request.'
+ }catch{if(active)stopCall('Connection lost. Microphone off.');connected=false;$('info').textContent='Disconnected. Check Wi-Fi. Retrying…';$('actions').hidden=true;$('send').disabled=true;$('cancel').hidden=true}
+ finally{busy=false}
+}
+$('form').onsubmit=e=>{e.preventDefault()
+ if(!connected||state.status==='wait')return
+ if(!$('price').value){asking=true;promptSize();read();$('price').focus();return}
+ asking=false;sync('wait')}
+for(const k of ['yes','no','cancel'])$(k).onclick=()=>sync(k)
+$('some').onclick=()=>{let n=Number($('left').value);if(Number.isInteger(n)&&n>0&&n<=999)sync('some',n);else alert('Enter a cookie count from 1 to 999.')}
+$('batch').onclick=()=>{let n=Number($('mins').value);if(Number.isInteger(n)&&n>0&&n<=240)sync('batch',n);else alert('Enter 1 to 240 minutes.')}
+window.addEventListener?.('pagehide',()=>stopCall());render(state);if(online){sync();setInterval(()=>sync(),850)}
+</script></html>
+
