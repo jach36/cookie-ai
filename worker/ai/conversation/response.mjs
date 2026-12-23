@@ -1,3 +1,16 @@
+import {
+  PHRASES,
+  selectPhrase,
+  formatPhrase,
+  formatGroupedTime,
+} from "./phrases.mjs";
+
+import {
+  groupInventoryByTime,
+  formatInventoryList,
+  formatFlavor,
+} from "./grouping.mjs";
+
 function formatHour(hour) {
   if (hour === 12) return "noon";
   if (hour === 0) return "midnight";
@@ -95,46 +108,71 @@ function generateInventoryResponse(result) {
 
   const responses = [];
 
-  for (const item of results) {
-    const {
-      flavor,
-      status,
-      lastConfirmedQuantity,
-      minutesAgo,
-    } = item;
+  const available = results.filter(
+    item => item.status === "RECENTLY_AVAILABLE"
+  );
 
-    const timeReference =
-      minutesAgo === 0
-        ? "just a moment ago"
-        : minutesAgo === 1
-          ? "about a minute ago"
-          : `about ${minutesAgo} minutes ago`;
+  const soldOut = results.filter(
+    item => item.status === "RECENTLY_SOLD_OUT"
+  );
 
-    switch (status) {
-      case "RECENTLY_AVAILABLE":
-        responses.push(
-          `Last I checked, there were ${lastConfirmedQuantity} ${flavor} left ${timeReference}.`
-        );
-        break;
+  const groups = groupInventoryByTime(available);
 
-      case "RECENTLY_SOLD_OUT":
-        responses.push(
-          `Last I checked, the ${flavor} had sold out ${timeReference}.`
-        );
-        break;
-    }
+  for (const group of groups) {
+    const phrase = selectPhrase(
+      PHRASES.inventory.available
+    );
+
+    responses.push(
+      formatPhrase(phrase, {
+        time: formatGroupedTime(group.items),
+        items: formatInventoryList(group.items),
+      })
+    );
+  }
+
+  if (soldOut.length > 0) {
+    const flavors = soldOut.map(
+      item => formatFlavor(item.flavor)
+    );
+
+    const formatter = new Intl.ListFormat("en-US", {
+      style: "long",
+      type: "conjunction",
+    });
+
+    const phrase = selectPhrase(
+      PHRASES.inventory.soldOut
+    );
+
+    responses.push(
+      formatPhrase(phrase, {
+        time: formatGroupedTime(soldOut),
+        items: `the ${formatter.format(flavors)}`,
+      })
+    );
   }
 
   if (requiresEmployee) {
     responses.push(
-      "Let me double-check with the bakery to confirm if we do have some for you."
+      "I'd need to double-check with the bakery to confirm the remaining flavors."
     );
   }
 
   if (closingSoon) {
-    responses.push(
-      `Just a heads-up though, the bakery closes in about ${minutesUntilClosing} minutes, so I'd head over soon!`
-    );
+    if (minutesUntilClosing === 1) {
+      responses.push(
+        "Just a heads-up, the bakery closes in a minute."
+      );
+    } else {
+      const phrase = selectPhrase(PHRASES.closingSoon);
+
+      responses.push(
+        formatPhrase(phrase, {
+          minutes: minutesUntilClosing,
+        })
+      );
+    }
   }
 
   return responses.join(" ");

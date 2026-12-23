@@ -1,4 +1,4 @@
-import { getInventory } from "./cache.mjs";
+import { getConfirmation } from "./cache.mjs";
 import { INVENTORY_POLICY } from "./policies.mjs";
 import { getPricing } from "../business/pricing.mjs";
 
@@ -8,7 +8,7 @@ export function checkAvailability(
 ) {
   const { flavor, quantity, dollarAmount } = request;
 
-  const cached = getInventory(flavor, now);
+  const cached = getConfirmation(flavor, now);
 
   if (!cached) {
     return {
@@ -24,11 +24,14 @@ export function checkAvailability(
 
   const inventory = {
     flavor,
-    lastConfirmedQuantity: cached.quantity,
+    confirmationType: cached.type,
+    lastConfirmedQuantity: cached.exactQuantity,
+    minimumQuantity: cached.minimumQuantity,
+    maximumQuantity: cached.maximumQuantity,
     minutesAgo,
   };
 
-  if (cached.quantity === 0) {
+  if (cached.exactQuantity === 0) {
     return {
       ...inventory,
       status: "RECENTLY_SOLD_OUT",
@@ -54,8 +57,18 @@ export function checkAvailability(
     requestedQuantity = pricing.quantity;
   }
 
+  if (!Number.isInteger(requestedQuantity) ||
+      requestedQuantity < 1) {
+    return {
+      ...inventory,
+      status: "NEEDS_CONFIRMATION",
+      reason: "UNKNOWN_REQUESTED_QUANTITY",
+    };
+  }
+
   const safeQuantity = Math.floor(
-    cached.quantity * (1 - INVENTORY_POLICY.safetyMargin)
+    cached.minimumQuantity *
+    (1 - INVENTORY_POLICY.safetyMargin)
   );
 
   if (requestedQuantity > safeQuantity) {

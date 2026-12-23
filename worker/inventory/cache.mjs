@@ -2,24 +2,52 @@ import { INVENTORY_POLICY } from "./policies.mjs";
 
 const inventoryCache = new Map();
 
+export function cacheConfirmation(confirmation) {
+  const {
+    flavor,
+    exactQuantity,
+    confirmedAt,
+  } = confirmation;
+
+  const existing = inventoryCache.get(flavor);
+
+  if (existing && existing.confirmedAt > confirmedAt) {
+    return false;
+  }
+
+  const ttl = exactQuantity === 0
+    ? INVENTORY_POLICY.soldOutTTL
+    : INVENTORY_POLICY.defaultTTL;
+
+  inventoryCache.set(flavor, {
+    ...confirmation,
+    expiresAt: confirmedAt + ttl,
+  });
+
+  return true;
+}
+
 export function updateInventory(
   flavor,
   quantity,
   now = Date.now()
 ) {
-  const ttl = quantity === 0
-    ? INVENTORY_POLICY.soldOutTTL
-    : INVENTORY_POLICY.defaultTTL;
+  if (!Number.isInteger(quantity) || quantity < 0) {
+    throw new Error("Invalid inventory quantity");
+  }
 
-  inventoryCache.set(flavor, {
+  return cacheConfirmation({
     flavor,
-    quantity,
+    type: "EXACT",
+    requestedQuantity: null,
+    exactQuantity: quantity,
+    minimumQuantity: quantity,
+    maximumQuantity: quantity,
     confirmedAt: now,
-    expiresAt: now + ttl,
   });
 }
 
-export function getInventory(
+export function getConfirmation(
   flavor,
   now = Date.now()
 ) {
@@ -33,6 +61,22 @@ export function getInventory(
   }
 
   return { ...item };
+}
+
+export function getInventory(
+  flavor,
+  now = Date.now()
+) {
+  const item = getConfirmation(flavor, now);
+
+  if (!item || item.exactQuantity === null) {
+    return null;
+  }
+
+  return {
+    ...item,
+    quantity: item.exactQuantity,
+  };
 }
 
 export function clearInventory() {
