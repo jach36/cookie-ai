@@ -571,3 +571,30 @@ test("AI executor sends only unresolved counts to the shared queue", async () =>
   assert.equal(card.requestedQuantity, 14);
   assert.equal((await findRequest(db, result.requestId, NOW)).items.length, 1);
 });
+
+import { runAgent } from "../worker/ai/native/agent.mjs";
+
+test("Native tools send one verified employee request, excluding cached flavors", async () => {
+  await reply("EXACT", 7, 0, { quantity: 35 });
+  const messages = [];
+  const turn = await runAgent("Check 7 sugar, 3 chocolate chip and 9 peanut butter", {
+    now: new Date(NOW), db, conversation: { history: [], callId: "native-test" },
+    complete: async (chat, tools) => {
+      messages.push({chat:chat.slice(),tools});
+      const calls = messages.length === 1 ?
+        ["sugar","Chocolate Chip","Peanut Butter"].map((name,i)=>({
+          function:{ name:"checkInventory",arguments:{flavor:name,quantity:[7,3,9][i]} },
+        })) : Array(2).fill({function:{name:"requestEmployeeConfirmation",arguments:{}}});
+      return {role:"assistant",content:"",tool_calls:calls};
+    },
+  });
+  assert.equal(messages.length,2);
+  assert.equal(messages[0].tools.length,5);
+  assert.equal(messages[1].tools.length,6);
+  assert.equal(messages[1].chat.filter(m=>m.role==="tool").length,3);
+  assert.match(turn.response,/asked the bakery/);
+  const request=await findRequest(db,turn.executed.results[0].requestId,NOW);
+  assert.equal(request.callId,"native-test");
+  assert.deepEqual(request.items,[{flavor:"Chocolate Chip",quantity:3},{flavor:"Peanut Butter",quantity:9}]);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM inventory_requests").get().n,1);
+});

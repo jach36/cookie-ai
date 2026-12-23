@@ -1,3 +1,4 @@
+import { ASSIST, emptySpeech, recoverReply } from "./conversation/recovery.mjs";
 import { detectIntent } from "./intent/intent.mjs";
 import { routeIntents } from "./actions/router.mjs";
 import { executeTools } from "./actions/executor.mjs";
@@ -19,7 +20,7 @@ export async function processMessage(
 ) {
   const start = performance.now();
   const history = formatConversationHistory(conversation);
-  const contextualIntent = resolveContext(
+  const contextualIntent = emptySpeech(message) ? {intents:[{intent:'UNKNOWN'}]} : resolveContext(
     message,
     conversation
   );
@@ -59,14 +60,17 @@ export async function processMessage(
         Respond only as Cookie.`
             : message;
 
-        response = await generateResponse(conversationPrompt);
+        response = recoverReply(await generateResponse(conversationPrompt));
         
     } catch (error) {
         console.error("Conversation generation failed:", error.message);
 
-        response = "Sorry, I missed that. Could you say it again?";
+        response = ASSIST;
     }
   }
+  if (routed.clarifications.some(c => c.type === "ASK_FLAVOR") &&
+      !/\b(cookies?|stock|available|availability|left|flavou?rs?|remaining|have any)\b/i.test(message) &&
+      !conversation.pendingClarifications.length && !executed.results.length) response = ASSIST;
   const duration = performance.now() - start;
 
   const result = {

@@ -1,3 +1,4 @@
+import { ASSIST } from "./recovery.mjs";
 import {
   PHRASES,
   selectPhrase,
@@ -70,7 +71,7 @@ function generateClarificationResponse(clarification) {
 
     case "CLARIFY_REQUEST":
     default:
-      return "Sorry, what was that?";
+      return ASSIST;
   }
 }
 
@@ -225,7 +226,7 @@ export function generateConversationResponse(executed) {
 
     if (quantityQuestions.length > 1) {
         responses.push(
-        "Sure! How many do you need?"
+        "About how many of each were you looking for?"
         );
     } else {
         responses.push(

@@ -1,3 +1,4 @@
+import { ASSIST, emptySpeech } from "./ai/conversation/recovery.mjs";
 export function turn(raw,previous={},demo=false){
 const fields={},$=name=>fields[name]??={},state={},connected=true
 let pending=previous.pending||[],countAsked=previous.countAsked||false
@@ -71,6 +72,7 @@ function intent(t){
 
 function hear(raw){
  if(state.status==='wait'||!connected)return
+ if(emptySpeech(raw))return respond(ASSIST)
  if(/(?:\d[ -]*){4,}|(?:\b(?:one|two|three|four|five|six|seven|eight|nine|zero|oh)\b[ ,.-]*){4,}|card number|security code|cvv/i.test(raw)){stopCall('Microphone off');$('heard').textContent='';return respond('Please don’t share payment details here. This demo cannot take payments.')}
  let t=raw.toLowerCase().replace(/(\d+)\.00\b/g,'$1').replace(/-/g,' ').replace(/’/g,"'")
  if(/\b(cancel|start over|never ?mind|forget it)\b/.test(t)){resetContext();return respond('Okay. What would you like to check?')}
@@ -167,8 +169,8 @@ function hear(raw){
  if(n<1||amount>999){amount=worth=0;return respond('About how many cookies would you like me to check?')}
  }
  if(!hits.length&&(/just (any|checking)|not sure|any amount|whatever|don.t know|just curious/.test(t)||fl&&!f.length&&/any|at least one/.test(t))){amount=1;worth=0;t='same'}
- if(!hits.length&&!f.length&&!/same|those again/.test(t))return respond(fl?'About how many? You can say a couple, or just checking.':'Sorry, I missed that. Which flavor should I check?')
- if(!fl)return respond('Which flavor should I check? You can also ask for the menu.')
+ if(!hits.length&&!f.length&&!/same|those again/.test(t))return respond(ASSIST)
+ if(!fl)return respond(/\bcookies?\b/.test(t) ? 'Which cookies should I check?' : ASSIST)
  if(clockInfo().blocked&&!demo){resetContext();return respond(clockInfo().blocked)}
  if(!amount)return respond('About how many '+fl+' would you like me to check for?')
  if(clockInfo().blocked&&!demo){resetContext();return respond(clockInfo().blocked)||true}

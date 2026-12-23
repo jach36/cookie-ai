@@ -5,8 +5,8 @@ import { validateFlavor } from "../../business/validation.mjs";
 const counts = {
   seven: 7,
   fourteen: 14,
-  "a couple": 5,
-  "just a couple": 5,
+  "a couple": 2,
+  "just a couple": 2,
 };
 
 function resolveFlavor(message, clarification) {

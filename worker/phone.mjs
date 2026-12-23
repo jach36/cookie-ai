@@ -1,3 +1,4 @@
+import { ASSIST } from "./ai/conversation/recovery.mjs";
 import { readCards, submitCard } from './inventory/requests/dashboard.mjs'
 import { enqueueRequest, expireRequests, findRequest, cancelRequest } from './inventory/requests/repository.mjs'
 import { validateFlavor } from './business/validation.mjs'
@@ -91,12 +92,12 @@ const action = baseUrl + u.pathname + '?step=' + id
    flavor:validateFlavor(q.flavor.replace(/ cookies\b/i,'')),
    quantity:q.qty,needsExactCount:result.question.exact
   }))
-  if(items.some(i=>!i.flavor))return ask('Which flavors should I check?',{})
+  if(items.some(i=>!i.flavor))return ask(ASSIST,{})
   const expiresAt=now+32000
   await enqueueRequest(db,{id,callId:data.get('CallSid')||id,items,now,expiresAt})
   await sql("INSERT INTO checks VALUES(?,?,?,'wait')",id,JSON.stringify({question:result.question,hops,polls:0}),expiresAt).run()
   return hold(action,result.question,0)
  }
  if(/payment|prepay|card information/i.test(result.reply))return finish(result.reply)
- return ask(result.reply||'What flavor should I check?',result)
+ return ask(result.reply||ASSIST,result)
 }

@@ -1,7 +1,7 @@
 import { SignJWT } from "jose";
 import { processMessage } from "./ai/agent.mjs";
 import { createConversation } from "./ai/conversation/memory.mjs";
-import { turn } from "./dialog.mjs";
+import { ASSIST, emptySpeech } from "./ai/conversation/recovery.mjs";
 import { findRequest, cancelRequest } from "./inventory/requests/repository.mjs";
 
 export function sdkEnabled(env) {
@@ -35,7 +35,7 @@ export async function browserVoice(req, env, data = null) {
   const local = !data;
   const url = new URL(req.url);
   const db = env.DB;
-  let session, text, op;
+  let session, text, op, native = false;
   if (local) {
     if (env.LOCAL_DEMO !== "true" || !["localhost","127.0.0.1"].includes(url.hostname) ||
         req.method !== "POST" || req.headers.get("origin") !== url.origin ||
@@ -45,6 +45,7 @@ export async function browserVoice(req, env, data = null) {
     if (body.op === "status") return json({ enabled: sdkEnabled(env) });
     if (body.op === "token") return sdkEnabled(env) ? issueToken(env) : unavailable();
     ({ session, text, op } = body);
+    native = body.engine === "native";
   } else {
     if (!sdkEnabled(env) || data.get("AccountSid") !== env.TWILIO_ACCOUNT_SID || !data.get("CallSid")) return unavailable();
     session = url.searchParams.get("step");
@@ -72,7 +73,7 @@ export async function browserVoice(req, env, data = null) {
     await db.prepare("DELETE FROM checks WHERE result IN ('sdk-ticket','ai-local','ai-sdk') AND expires<=?").bind(now).run();
   }
 
-  let reply, end = false, source;
+  let reply, end = false, source, tools;
   if (op === "end") {
     if (state.pending) await cancelRequest(db, state.pending);
     return json({ end:true });
@@ -89,15 +90,24 @@ export async function browserVoice(req, env, data = null) {
         return flavor + ": " + (a.status === "SUFFICIENT" ? "enough" : "not enough") + " for " + quantity + ".";
       }).join(" ") + " Nothing is reserved." : "I couldn't confirm the count in time.";
     }
+    if (local && reply && state.conversation.history.length) {
+      state.conversation.history.at(-1).assistant = reply;
+      state.conversation.lastResponse = reply;
+    }
   } else if (!session && !text) {
     reply = "Hi, I'm Cookie, the virtual assistant at Iverson Cookies. How can I help?";
-  } else if (typeof text !== "string" || !text.trim() || /(?:\d[ -]*){4,}|card number|cvv|security code/i.test(text)) {
+  } else if (typeof text !== "string" || emptySpeech(text)) {
+    reply = ASSIST;
+  } else if (/(?:\d[ -]*){4,}|card number|cvv|security code/i.test(text)) {
     reply = "Please don't share payment information. I can help with hours, prices and inventory.";
   } else {
     text = text.slice(0,260);
-    const fallback = () => turn(text,{},true).reply || "Could you rephrase that for me?";
+    const fallback = () => ASSIST;
     try {
-      const result = await processMessage(text,new Date(),state.conversation,db);
+      const result = local && native
+        ? await (await import("./ai/native/agent.mjs")).runAgent(text,{ conversation:state.conversation, db })
+        : await processMessage(text,new Date(),state.conversation,db);
+      tools = result.trace?.map(call => call.name);
       source = result.source;
       state.pending = result.executed.results.find(r => r.requestId)?.requestId;
       end = result.executed.results.some(r => r.endCall);
@@ -114,7 +124,7 @@ export async function browserVoice(req, env, data = null) {
   const id = "ai-" + crypto.randomUUID();
   if (!end) await db.prepare("INSERT INTO checks VALUES(?,?,?,?)")
     .bind(id,JSON.stringify(state),Date.now()+300000,kind).run();
-  if (local) return json({ session:id, reply, end, source, waiting:Boolean(state.pending) });
+  if (local) return json({ session:id, reply, end, source, tools, waiting:Boolean(state.pending) });
   const escape = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
   const action = escape((env.PUBLIC_BASE_URL || url.origin) + url.pathname + "?step=" + id);
   const say = reply ? "<Say>" + escape(reply) + "</Say>" : "";
