@@ -1,0 +1,198 @@
+function formatHour(hour) {
+  if (hour === 12) return "noon";
+  if (hour === 0) return "midnight";
+
+  const period = hour >= 12 ? "PM" : "AM";
+
+  return `${hour % 12 || 12} ${period}`;
+}
+
+function generateHoursResponse(data) {
+  if (data.status === "HOLIDAY_UNCONFIRMED") {
+    return "Our holiday hours haven't been confirmed yet.";
+  }
+
+  const opening = formatHour(data.openingHour);
+  const closing = formatHour(data.closingHour);
+
+  switch (data.status) {
+    case "OPENING_SOON":
+        return `The bakery opens soon! Today's hours are ${opening} to ${closing}.`;
+
+    case "OPEN":
+        return `The bakery's open right now and closes at ${closing} today!`;
+
+    case "CLOSING_SOON":
+        return `The bakery's still open, but it closes at ${closing}. I'd head over soon if you're coming!`;
+
+    case "CLOSED":
+        return `The bakery's currently closed. Today's hours are ${opening} to ${closing}.`;
+
+    default:
+        return "I'm having trouble checking the hours right now.";
+  }
+}
+
+function generateClarificationResponse(clarification) {
+  const { type, flavor } = clarification;
+
+  switch (type) {
+    case "ASK_FLAVOR":
+      return "Sure! Which flavor were you looking for?";
+
+    case "ASK_QUANTITY":
+      return `About how many ${flavor} were you looking for?`;
+
+    case "UNKNOWN_FLAVOR":
+      return "I don't recognize that flavor. Would you like to hear what we carry?";
+
+    case "INVALID_QUANTITY":
+      return "Could you tell me roughly how many cookies you'd like?";
+
+    case "INVALID_PACKAGE_PRICE":
+      return "Our regular packages go up in five-dollar increments, from five to fifty dollars. Which size would you like?";
+
+    case "CLARIFY_QUANTITY_OR_PRICE":
+      return "Would you like me to check by the number of cookies or by the dollar amount?";
+
+    case "CLARIFY_REQUEST":
+    default:
+      return "Sorry, what was that?";
+  }
+}
+
+function generatePricingResponse(data) {
+  if (data.pricing) {
+    const { priceIncrement, cookiesPerIncrement } = data.pricing;
+
+    return `You can get ${cookiesPerIncrement} regular cookies for $${priceIncrement}. Specialty flavors may cost a little more.`;
+  }
+
+  const { price, quantity, requestedQuantity } = data;
+
+  if (requestedQuantity && requestedQuantity !== quantity) {
+    return `The smallest package that covers that would be ${quantity} cookies for $${price}.`;
+  }
+
+  return `For $${price}, you get ${quantity} regular cookies!`;
+}
+
+function generateInventoryResponse(result) {
+  if (!result.success) {
+    if (result.data?.status) {
+      return generateHoursResponse(result.data);
+    }
+
+    return "I'm having trouble checking inventory right now.";
+  }
+
+  const {
+    results,
+    requiresEmployee,
+    closingSoon,
+    minutesUntilClosing,
+  } = result.data;
+
+  const responses = [];
+
+  for (const item of results) {
+    const {
+      flavor,
+      status,
+      lastConfirmedQuantity,
+      minutesAgo,
+    } = item;
+
+    const timeReference =
+      minutesAgo === 0
+        ? "just a moment ago"
+        : minutesAgo === 1
+          ? "about a minute ago"
+          : `about ${minutesAgo} minutes ago`;
+
+    switch (status) {
+      case "RECENTLY_AVAILABLE":
+        responses.push(
+          `Last I checked, there were ${lastConfirmedQuantity} ${flavor} left ${timeReference}.`
+        );
+        break;
+
+      case "RECENTLY_SOLD_OUT":
+        responses.push(
+          `Last I checked, the ${flavor} had sold out ${timeReference}.`
+        );
+        break;
+    }
+  }
+
+  if (requiresEmployee) {
+    responses.push(
+      "Let me double-check with the bakery to confirm if we do have some for you."
+    );
+  }
+
+  if (closingSoon) {
+    responses.push(
+      `Just a heads-up though, the bakery closes in about ${minutesUntilClosing} minutes, so I'd head over soon!`
+    );
+  }
+
+  return responses.join(" ");
+}
+
+export function generateConversationResponse(executed) {
+  const responses = [];
+
+  for (const result of executed.results) {
+    switch (result.type) {
+      case "CHECK_STOCK":
+        responses.push(
+            generateInventoryResponse(result)
+        );
+        break;
+      case "GET_HOURS":
+        responses.push(
+          result.success
+            ? generateHoursResponse(result.data)
+            : "I couldn't confirm the hours for that day."
+        );
+        break;
+
+      case "GET_PRICING":
+        if (result.success) {
+          responses.push(generatePricingResponse(result.data));
+        } else if (
+          result.data?.reason === "SPECIALTY_PRICING_UNCONFIRMED"
+        ) {
+          responses.push(
+            "I'll need to confirm the price for that specialty flavor."
+          );
+        } else {
+          responses.push(
+            "I couldn't confirm a price for that package."
+          );
+        }
+        break;
+    }
+  }
+
+  const clarifications = executed.clarifications;
+
+  if (clarifications.length > 0) {
+    const quantityQuestions = clarifications.filter(
+        item => item.type === "ASK_QUANTITY"
+    );
+
+    if (quantityQuestions.length > 1) {
+        responses.push(
+        "Sure! How many do you need?"
+        );
+    } else {
+        responses.push(
+        generateClarificationResponse(clarifications[0])
+        );
+    }
+  }
+
+  return responses.join(" ") || null;
+}

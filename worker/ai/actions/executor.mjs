@@ -1,6 +1,9 @@
 import { getBusinessStatus } from "../../business/hours.mjs";
 import { getPricing } from "../../business/pricing.mjs";
 import { MENU, BUSINESS_RULES } from "../../business/menu.mjs";
+import {
+  checkMultipleAvailability
+} from "../../inventory/availability.mjs";
 
 export async function executeAction(action, now = new Date()) {
   switch (action.type) {
@@ -55,12 +58,23 @@ export async function executeAction(action, now = new Date()) {
         };
       }
 
+      const availability = checkMultipleAvailability(
+        action.items,
+        now.getTime()
+      );
+
       return {
         type: action.type,
-        success: false,
-        status: "AWAITING_EMPLOYEE_INTEGRATION",
-        items: action.items,
-        closingSoon: business.closingSoon,
+        success: true,
+        status: availability.requiresEmployee
+          ? "AWAITING_EMPLOYEE"
+          : "CACHE_AVAILABLE",
+        data: {
+          ...availability,
+          items: action.items,
+          closingSoon: business.closingSoon,
+          minutesUntilClosing: business.minutesUntilClosing,
+        },
       };
     }
 
