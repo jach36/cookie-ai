@@ -1,5 +1,5 @@
 import { MENU, PRICING } from "./menu.mjs";
-import { normalizeFlavor } from "../ai/normalize.mjs";
+import { normalizeFlavor } from "./normalize.mjs";
 
 export function validateFlavor(flavor) {
   if (typeof flavor !== "string") return null;

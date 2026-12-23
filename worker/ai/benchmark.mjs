@@ -1,4 +1,4 @@
-import { detectIntent } from "./intent.mjs";
+import { detectIntent } from "./intent/intent.mjs";
 
 const tests = [
   "Do you have any Snickerdoodles?",

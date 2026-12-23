@@ -1,6 +1,6 @@
 import {
   validateInventoryRequest
-} from "../business/validation.mjs";
+} from "../../business/validation.mjs";
 
 export function routeIntents(result) {
   const actions = [];

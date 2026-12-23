@@ -1,5 +1,5 @@
 import { generateResponse } from "./ollama.mjs";
-import { detectIntent } from "./intent.mjs";
+import { detectIntent } from "../intent/intent.mjs";
 
 async function warmup() {
   console.log("Warming up Cookie AI...");

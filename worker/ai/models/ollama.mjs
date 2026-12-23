@@ -1,4 +1,4 @@
-import { SYSTEM_PROMPT } from "./personality.mjs";
+import { SYSTEM_PROMPT } from "../conversation/personality.mjs";
 
 export async function generateResponse(
   prompt,

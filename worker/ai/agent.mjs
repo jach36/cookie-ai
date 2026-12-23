@@ -1,6 +1,6 @@
-import { detectIntent } from "./intent.mjs";
-import { routeIntents } from "./router.mjs";
-import { executeTools } from "./executor.mjs";
+import { detectIntent } from "./intent/intent.mjs";
+import { routeIntents } from "./actions/router.mjs";
+import { executeTools } from "./actions/executor.mjs";
 
 export async function processMessage(
   message,

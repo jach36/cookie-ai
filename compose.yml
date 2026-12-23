@@ -13,7 +13,7 @@ services:
       --local
       --config wrangler.local.jsonc
       --persist-to .wrangler/state
-      && node worker/ai/warmup.mjs
+      && node worker/ai/models/warmup.mjs
       && npm run dev -- --hostname 0.0.0.0"
 
     ports:
