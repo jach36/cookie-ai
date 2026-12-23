@@ -20,7 +20,7 @@ const worker = {
 
       request = new Request(request, { headers });
     }
-    if (/^\/(counter$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env);
+    if (/^\/(counter$|practice$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

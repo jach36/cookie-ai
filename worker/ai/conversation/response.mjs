@@ -155,7 +155,9 @@ function generateInventoryResponse(result) {
 
   if (requiresEmployee) {
     responses.push(
-      "I'd need to double-check with the bakery to confirm the remaining flavors."
+      result.requestId
+        ? "I've asked the bakery to check. One moment, please."
+        : "I'd need to double-check with the bakery."
     );
   }
 

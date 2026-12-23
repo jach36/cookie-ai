@@ -1,3 +1,5 @@
+const MAX_HISTORY = 6;
+
 export function createConversation() {
   return {
     history: [],
@@ -16,19 +18,38 @@ export function updateConversation(conversation, result) {
     timestamp: Date.now(),
   });
 
-  if (
-    result.routed.clarifications.length > 0 ||
-    result.routed.inventoryRequests.length > 0
-  ) {
-    conversation.pendingClarifications =
-      result.routed.clarifications;
+  conversation.history =
+    conversation.history.slice(-MAX_HISTORY);
 
-    conversation.inventoryRequests =
-      result.routed.inventoryRequests;
+  const { clarifications, inventoryRequests } =
+    result.routed;
+
+  const hasInventoryIntent = result.detected.intents.some(
+    item => item.intent === "CHECK_INVENTORY"
+  );
+
+  if (hasInventoryIntent) {
+    conversation.pendingClarifications = clarifications;
+    conversation.inventoryRequests = inventoryRequests;
   }
 
   conversation.lastResponse = result.response;
   conversation.updatedAt = Date.now();
 
   return conversation;
+}
+
+export function formatConversationHistory(conversation) {
+  if (!conversation.history.length) {
+    return "";
+  }
+
+  return conversation.history
+    .map(entry => {
+      return [
+        `Customer: ${entry.customer}`,
+        `Cookie: ${entry.assistant ?? ""}`,
+      ].join("\n");
+    })
+    .join("\n\n");
 }

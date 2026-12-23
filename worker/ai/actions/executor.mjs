@@ -1,11 +1,13 @@
+import { createInventoryRequest } from "../../inventory/requests/requests.mjs";
+import { enqueueRequest } from "../../inventory/requests/repository.mjs";
 import { getBusinessStatus } from "../../business/hours.mjs";
 import { getPricing } from "../../business/pricing.mjs";
 import { MENU, BUSINESS_RULES } from "../../business/menu.mjs";
 import {
-  checkMultipleAvailability
-} from "../../inventory/availability.mjs";
+  evaluateInventory,
+} from "../../inventory/service.mjs";
 
-export async function executeAction(action, now = new Date()) {
+export async function executeAction(action, now = new Date(), db = null, callId = null) {
   switch (action.type) {
 
     case "GET_HOURS": {
@@ -58,14 +60,23 @@ export async function executeAction(action, now = new Date()) {
         };
       }
 
-      const availability = checkMultipleAvailability(
+      const availability = await evaluateInventory(
+        db,
         action.items,
         now.getTime()
       );
 
+      let requestId = null;
+      if (db && callId && availability.requiresEmployee) {
+        const nowMs = now.getTime();
+        const request = createInventoryRequest({ ...availability, items: action.items }, nowMs);
+        requestId = await enqueueRequest(db, { ...request, callId, now: nowMs });
+      }
+
       return {
         type: action.type,
         success: true,
+        requestId,
         status: availability.requiresEmployee
           ? "AWAITING_EMPLOYEE"
           : "CACHE_AVAILABLE",
@@ -126,13 +137,15 @@ export async function executeAction(action, now = new Date()) {
 
 export async function executeTools(
   routedResult,
-  now = new Date()
+  now = new Date(),
+  db = null,
+  callId = null
 ) {
   const results = [];
 
   for (const action of routedResult.actions) {
     try {
-      const result = await executeAction(action, now);
+      const result = await executeAction(action, now, db, callId);
 
       results.push(result);
 

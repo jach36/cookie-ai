@@ -1,5 +1,6 @@
 export function turn(raw,previous={},demo=false){
 const fields={},$=name=>fields[name]??={},state={},connected=true
+let pending=previous.pending||[],countAsked=previous.countAsked||false
 let fl='',amount=0,reply='',asking=false,question=null
 function respond(t){reply=t}
 function stopCall(){}
@@ -7,7 +8,7 @@ function read(){reply=previous.reply||'What can I check?'}
 function sync(){question={flavor:fields.flavor.value,qty:requested,dollars:lastWorth}}
 const menu=['Snickerdoodles','Chocolate chip cookies','Oatmeal raisin cookies','Butter crunch cookies','Peanut butter cookies','Chocolate chip cookies with pecan','Double fudge cookies','Chocolate chip cookies with walnut','Snickerdoodles with pecan','Macadamia white chocolate cookies','Almond butter crunch cookies with pecan']
 let lastFlavor='',lastAmount=0,ambiguous=false
-function resetContext(){offered=confirmTransfer=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
+function resetContext(){pending=[];countAsked=false;offered=confirmTransfer=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
 let offered=false,confirmTransfer=false,requested=0,worth=0,lastWorth=0
 const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const regular='Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern time.'
@@ -75,6 +76,9 @@ function hear(raw){
  if(/\b(cancel|start over|never ?mind|forget it)\b/.test(t)){resetContext();return respond('Okay. What would you like to check?')}
  if(/\b(repeat|say that again)\b/.test(t))return read()
  if(/pay|reserve|hold|card|transfer|order/.test(t)&&!/allerg|ingredient/.test(t))return respond('Holds require prepayment with the owner. This demo cannot transfer calls or take payments. Please do not share card information.')
+ t=t.trim().replace(/\b(?:choco|choc|chocolate)\b(?!\s*(?:chips?|macadamia))/g,(word,i,text)=>/white\s+$/.test(text.slice(0,i))?word:'chocolate chip')
+ const greeting=/^(?:(?:hi|hey|hello|good morning|good afternoon|good evening|cookie|there)[ ,.!]+)*(?:how (?:are|r) (?:you|u|ya)(?: doing| feeling)?|how're you(?: doing)?|how(?:'s| is) it going|how you doing)(?: today| this morning| tonight)?[ ,.?!]*$/
+ if(greeting.test(t))return respond("I'm doing great, thanks for asking! "+(pending.length?'About how many of each were you looking for?':fl?'About how many should I check?':'How can I help you today?'))
  if(intent(t))return
  if(!previous.more&&/^(?:hi|hey|hello|good morning|good afternoon|yes|yeah|sure)[,!. ]*$/.test(t))return respond(fl?'How many should I check for you?':'What can I check for you?')
  if(fl&&/not sure|don.t know|doesn.t matter|just checking|just curious|any at all/.test(t))t='just checking'
@@ -99,7 +103,42 @@ function hear(raw){
  if(/peanut butter/.test(t))f.push(4)
  if(/fudge/.test(t))f.push(6)
  if(/macadamia|white chocolate/.test(t))f.push(9)
- if(f.length>1)return respond('I can check one flavor at a time. Which should I check first?')
+ if(f.length>1 || (pending.length && !f.length)){
+  if(f.length>1){
+   const parts=t.split(/\s*(?:,|\band(?: also)?\b|&)\s*/).filter(Boolean)
+   const parsed=parts.length>1?parts.map(part=>turn(part,{},demo)):[]
+   const entries=parsed.map(r=>r.question || (r.fl?{flavor:r.fl}:null)).filter(Boolean)
+   if(entries.length===f.length && new Set(entries.map(e=>e.flavor)).size===f.length){
+    pending=entries
+   }else if(pec||wal){
+    return respond('Which flavors should I check, and which ones have nuts?')
+   }else{
+    pending=f.map(i=>({flavor:menu[i]}))
+   }
+   fl='';amount=0
+   countAsked=/\bhow many\b/.test(t)
+   if(/\beach\b/.test(t) && pending.filter(i=>i.qty).length===1){
+    const source=pending.find(i=>i.qty)
+    pending=pending.map(i=>({...source,flavor:i.flavor}))
+   }
+  }else{
+   const any=/just checking|whatever|just curious|not sure|any amount|how many.*left|don't know/.test(t)
+   const unresolved=pending.filter(i=>!i.qty)
+   const sample=turn(any?'just checking':t,{fl:unresolved[0]?.flavor},demo).question
+   if(sample && (any || unresolved.length===1 || /\b(?:each|apiece|of both)\b/.test(t))){
+    pending=pending.map(i=>i.qty?i:{...sample,flavor:i.flavor})
+    countAsked ||= any
+   }
+  }
+  const missing=pending.filter(i=>!i.qty)
+  if(missing.length)return respond(missing.length===1?'About how many '+missing[0].flavor+' were you looking for?':'About how many of each were you looking for? You can also say just checking.')
+  if(clockInfo().blocked&&!demo)return respond(clockInfo().blocked)
+  question={items:pending,exact:countAsked}
+  pending=[]
+  return
+ }
+ if(f.length){pending=[];countAsked=/\bhow many\b/.test(t)}
+ if(fl&&/just checking|just curious|whatever/.test(t))countAsked=true
  if(pec&&![5,8,10].includes(f[0])||wal&&f[0]!==7||/\b(or|and also)\b/.test(t)){resetContext();return respond('Which one flavor should I check? For pecan, choose chocolate chip, Snickerdoodles or almond butter crunch.')}
  if(!fl&&!amount&&(correction||/same|another|those again/.test(t))){fl=lastFlavor;amount=lastAmount;worth=lastWorth}
  if(f.length)fl=menu[f[0]]
@@ -136,11 +175,11 @@ function hear(raw){
  requested=amount;lastWorth=worth;worth=0
  $('flavor').value=fl
  lastFlavor=fl;lastAmount=amount
- reply='';fl='';amount=0;asking=false;sync('wait')
+ reply='';fl='';amount=0;asking=false;sync('wait');if(countAsked)question.exact=true
 }
 
 fl=previous.fl||'';amount=previous.amount||0;worth=previous.worth||0;ambiguous=previous.ambiguous||false
 hear(raw)
-return {reply,question,fl,amount,worth,ambiguous,more,hoursTopic,warning:timing('yes')}
+return {reply,question,pending,countAsked,fl,amount,worth,ambiguous,more,hoursTopic,warning:timing('yes')}
 }
 

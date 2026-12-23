@@ -12,10 +12,13 @@ export function routeIntents(result) {
 
       case "CHECK_INVENTORY": {
         if (!item.flavor) {
-            clarifications.push({
+          clarifications.push({
             type: "ASK_FLAVOR",
-            });
-            break;
+            quantity: item.quantity,
+            dollarAmount: item.dollarAmount,
+          });
+
+          break;
         }
 
         const validated = validateInventoryRequest(item);

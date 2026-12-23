@@ -1,3 +1,4 @@
+import { INVENTORY_POLICY } from "../policies.mjs";
 export function createInventoryRequest(
   availability,
   now = Date.now()
@@ -17,6 +18,6 @@ export function createInventoryRequest(
     status: "PENDING",
     items,
     createdAt: now,
-    expiresAt: now + 60000,
+    expiresAt: now + INVENTORY_POLICY.requestTimeout,
   };
 }

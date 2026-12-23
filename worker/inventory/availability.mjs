@@ -4,17 +4,27 @@ import { getPricing } from "../business/pricing.mjs";
 
 export function checkAvailability(
   request,
-  now = Date.now()
+  now = Date.now(),
+  lookup = getConfirmation
 ) {
   const { flavor, quantity, dollarAmount } = request;
 
-  const cached = getConfirmation(flavor, now);
+  const cached = lookup(flavor, now);
 
   if (!cached) {
     return {
       flavor,
       status: "NEEDS_CONFIRMATION",
       reason: "NO_RECENT_INVENTORY",
+    };
+  }
+
+  if (cached.minimumQuantity == null) {
+    return {
+      flavor,
+      status: "NEEDS_CONFIRMATION",
+      reason: cached.type,
+      needsExactCount: cached.type === "NEEDS_EXACT_COUNT",
     };
   }
 
@@ -87,10 +97,11 @@ export function checkAvailability(
 
 export function checkMultipleAvailability(
   requests,
-  now = Date.now()
+  now = Date.now(),
+  lookup = getConfirmation
 ) {
   const results = requests.map(request =>
-    checkAvailability(request, now)
+    checkAvailability(request, now, lookup)
   );
 
   const confirmationRequired = results.filter(

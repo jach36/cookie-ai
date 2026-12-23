@@ -1,0 +1,1 @@
+ALTER TABLE `inventory` ADD `check_id` text;
