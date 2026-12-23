@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeFlavor } from "./normalize.mjs";
+import { detectRuleBasedIntents } from "./rules.mjs";
 
 export const intents = [
   "CHECK_INVENTORY",
@@ -100,6 +101,12 @@ export async function detectIntent(
   baseUrl = "http://ollama:11434",
   model = "qwen2.5:3b"
 ) {
+  const ruleResult = detectRuleBasedIntents(userMessage);
+
+  if (ruleResult) {
+    return validatedIntent.parse(ruleResult);
+  }
+  
   const systemPrompt = `
 You are the intent recognition engine for Cookie,
 a bakery AI receptionist.

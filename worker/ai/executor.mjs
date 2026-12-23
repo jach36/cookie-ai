@@ -1,0 +1,145 @@
+import { getBusinessStatus } from "../business/hours.mjs";
+import { getPricing } from "../business/pricing.mjs";
+import { MENU, BUSINESS_RULES } from "../business/menu.mjs";
+
+export async function executeAction(action, now = new Date()) {
+  switch (action.type) {
+
+    case "GET_HOURS": {
+      if (action.day?.toLowerCase() !== "today") {
+        return {
+          type: action.type,
+          success: false,
+          reason: "FUTURE_SCHEDULE_NOT_IMPLEMENTED",
+          day: action.day,
+        };
+      }
+
+      return {
+        type: action.type,
+        success: true,
+        data: getBusinessStatus(now),
+      };
+    }
+
+    case "GET_MENU":
+      return {
+        type: action.type,
+        success: true,
+        data: MENU,
+      };
+
+    case "GET_PRICING": {
+      const pricing = getPricing({
+        flavor: action.flavor,
+        quantity: action.quantity,
+        dollarAmount: action.dollarAmount,
+      });
+
+      return {
+        type: action.type,
+        success: pricing.success,
+        data: pricing,
+      };
+    }
+
+    case "CHECK_STOCK": {
+      const business = getBusinessStatus(now);
+
+      if (!business.isOpen) {
+        return {
+          type: action.type,
+          success: false,
+          reason: business.status,
+          data: business,
+        };
+      }
+
+      return {
+        type: action.type,
+        success: false,
+        status: "AWAITING_EMPLOYEE_INTEGRATION",
+        items: action.items,
+        closingSoon: business.closingSoon,
+      };
+    }
+
+    case "EXPLAIN_PREPAYMENT":
+      return {
+        type: action.type,
+        success: true,
+        data: {
+          requiresPrepayment:
+            BUSINESS_RULES.requiresPrepaymentForHold,
+        },
+      };
+
+    case "REQUEST_TRANSFER":
+      return {
+        type: action.type,
+        success: false,
+        reason: "TRANSFER_NOT_CONFIGURED",
+      };
+
+    case "VERIFY_CUSTOMER":
+      return {
+        type: action.type,
+        success: false,
+        reason: "VERIFICATION_NOT_CONFIGURED",
+      };
+
+    case "GENERAL_CONVERSATION":
+      return {
+        type: action.type,
+        success: true,
+      };
+
+    case "END_CALL":
+      return {
+        type: action.type,
+        success: true,
+        endCall: true,
+      };
+
+    default:
+      return {
+        type: action.type,
+        success: false,
+        reason: "UNSUPPORTED_ACTION",
+      };
+  }
+}
+
+export async function executeTools(
+  routedResult,
+  now = new Date()
+) {
+  const results = [];
+
+  for (const action of routedResult.actions) {
+    try {
+      const result = await executeAction(action, now);
+
+      results.push(result);
+
+      if (result.endCall) {
+        break;
+      }
+
+    } catch (error) {
+      console.error("Tool execution failed:", error.message);
+
+      results.push({
+        type: action.type,
+        success: false,
+        reason: "TOOL_EXECUTION_FAILED",
+      });
+    }
+  }
+
+  return {
+    results,
+    clarifications: routedResult.clarifications,
+    inventoryRequests: routedResult.inventoryRequests,
+  };
+}
