@@ -1,4 +1,5 @@
 import { generateResponse } from "./ollama.mjs";
+import { detectIntent } from "./intent.mjs";
 
 async function warmup() {
   console.log("Warming up Cookie AI...");
@@ -6,11 +7,21 @@ async function warmup() {
   const start = performance.now();
 
   try {
+    console.log("Warming up conversational model...");
+
     await generateResponse("Hello!");
+
+    console.log("Warming up intent recognition...");
+
+    await detectIntent(
+      "Do you have any Snickerdoodles left?"
+    );
 
     const duration = performance.now() - start;
 
-    console.log(`Cookie AI ready in ${duration.toFixed(0)}ms`);
+    console.log(
+      `Cookie AI ready in ${(duration / 1000).toFixed(2)} seconds`
+    );
   } catch (error) {
     console.error("Warmup failed:", error.message);
     process.exitCode = 1;

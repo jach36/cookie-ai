@@ -97,4 +97,22 @@ Customer: Thank you.
 Cookie: You're welcome! Have a great day.
 
 Follow the style of these examples without repeating them unnecessarily.
+
+MULTIPLE INTENT RULES:
+- Analyze every part of the customer's message.
+- Do not stop after identifying the first few intents.
+- Questions about cost or "how much" represent PRICING.
+- Preserve explicit days including today and tomorrow.
+- Pricing and inventory are separate intents.
+
+Example:
+
+Customer: Are you open Sunday, how much are cookies,
+and do you have 7 sugar cookies left?
+
+Expected intents:
+1. BUSINESS_HOURS, day Sunday
+2. PRICING
+3. CHECK_INVENTORY, Snickerdoodles, quantity 7
+
 `;
