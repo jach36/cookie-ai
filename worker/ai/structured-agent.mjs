@@ -16,6 +16,20 @@ import {
   ASSIST
 } from "./conversation/recovery.mjs";
 
+import {
+  detectSmallTalk
+} from "./conversation/small-talk.mjs";
+
+import {
+  generateReply
+} from "./conversation/generate-reply.mjs";
+
+import {
+  evaluateBoundary,
+  getBoundaryResponse,
+  BOUNDARY_STATES
+} from "./conversation/boundaries.mjs";
+
 export async function runStructuredAgent(
   message,
   {
@@ -28,12 +42,23 @@ export async function runStructuredAgent(
 ) {
   const start = performance.now(); 
 
-  const detected = await interpretTasks(
-    message,
-    baseUrl,
-    model,
-    conversation
-  );
+const smallTalkType = detectSmallTalk(message);
+
+const detected = smallTalkType
+  ? {
+      intents: [
+        {
+          intent: "GENERAL"
+        }
+      ],
+      source: "SMALL_TALK"
+    }
+  : await interpretTasks(
+      message,
+      baseUrl,
+      model,
+      conversation
+    );
 
   const routed = routeIntents(detected);
 
@@ -44,8 +69,50 @@ export async function runStructuredAgent(
     conversation.callId
   );
 
-  const response =
+const isGeneralConversation =
+  detected.intents.length === 1 &&
+  detected.intents[0].intent === "GENERAL";
+
+const boundaryState = evaluateBoundary(
+  conversation,
+  detected,
+  smallTalkType
+);
+
+let response;
+let responseSource;
+
+if (boundaryState !== BOUNDARY_STATES.NORMAL) {
+  response = getBoundaryResponse(boundaryState);
+
+  responseSource = "BOUNDARY";
+
+  if (boundaryState === BOUNDARY_STATES.END) {
+    executed.results.push({
+      type: "END_CALL",
+      success: true,
+      endCall: true
+    });
+  }
+
+} else if (isGeneralConversation) {
+  const generated = await generateReply({
+    message,
+    category: smallTalkType ?? "CASUAL",
+    conversation,
+    model,
+    baseUrl
+  });
+
+  response = generated.response;
+  responseSource = generated.source;
+
+} else {
+  response =
     generateConversationResponse(executed) || ASSIST;
+
+  responseSource = "BUSINESS_LOGIC";
+}
 
   conversation.history.push({
     customer: message,
@@ -70,6 +137,9 @@ export async function runStructuredAgent(
     executed,
     response,
     source: detected.source,
+    responseSource,
+    boundaryState,
+    smallTalkCount: conversation.smallTalkCount,
     latency: {
       milliseconds,
       seconds: milliseconds / 1000

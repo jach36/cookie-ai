@@ -159,3 +159,16 @@ test("Shared quantities apply to every flavor", () => {
     assert.equal(item.quantity, 14);
   }
 });
+
+test("Independent quantities remain separate", () => {
+  const result = extractDetails(
+    "Seven chocolate chip and fourteen peanut butter",
+    ["CHECK_INVENTORY"]
+  );
+
+  assert.deepEqual(
+    result.intents.map(item => item.quantity),
+    [7, 14]
+  );
+});
+

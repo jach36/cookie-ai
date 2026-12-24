@@ -88,7 +88,14 @@ export async function interpretTasks(message,baseUrl,model,conversation={}) {
   const previous = conversation.activeTasks ?? [];
   const save = (intents, source = "CONTEXT") => {
     const result = validatedIntent.parse({intents});
-    if (intents.every(i=>i.intent==="UNKNOWN")) {return {...result, source}; }
+    if (
+      intents.every(i =>
+        ["UNKNOWN", "GENERAL"].includes(i.intent)
+      )
+    ) {
+      return { ...result, source };
+    }
+    
     conversation.activeTasks = result.intents.filter(i=>
       ["CHECK_INVENTORY","PRICING","BUSINESS_HOURS"].includes(i.intent));
     return {...result, source};
