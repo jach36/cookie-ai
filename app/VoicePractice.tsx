@@ -13,6 +13,7 @@ type SpeechWindow = Window & {
 }
 
 type PracticeReply = { tools?: string[]; session?: string; reply?: string; end?: boolean; waiting?: boolean; source?: string }
+type Engine = 'classic' | 'native' | 'structured'
 async function post<T = PracticeReply>(body: object): Promise<T> {
   const res = await fetch('/practice', {
     method: 'POST', headers: { 'Content-Type':'application/json' },
@@ -24,7 +25,7 @@ async function post<T = PracticeReply>(body: object): Promise<T> {
 
 export default function VoicePractice() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
-  const [native, setNative] = useState(true)
+  const [engine, setEngine] = useState<Engine>('structured')
   const [text, setText] = useState('')
   const [reply, setReply] = useState('Try “How many cookies come in a 20 dollar bag?”')
   const [status, setStatus] = useState('Ready')
@@ -65,7 +66,7 @@ export default function VoicePractice() {
     try {
       let input: string | undefined = message
       while (generation.current === n) {
-        const r = await post({ session:session.current, text:input, engine:native ? "native" : "classic" })
+        const r = await post({ session:session.current, text:input, engine})
         if (generation.current !== n) return
         session.current = r.end ? undefined : r.session
         if (r.reply) {
@@ -74,9 +75,20 @@ export default function VoicePractice() {
         }
         if (!r.waiting) {
           const tools = r.tools?.join(', ')
-          setStatus(r.source === 'FALLBACK' ? 'AI unavailable · rule-based reply'
-            : r.source === 'NATIVE_FALLBACK' ? 'Native agent used a fallback'
-            : tools ? 'Tools used · ' + tools : 'Ready')
+          const sourceLabels: Record<string, string> = {
+            FAST_PATH: 'Fast path · Rule-based',
+            CONTEXT: 'Context · Conversation memory',
+            OLLAMA: 'AI · Ollama',
+            FALLBACK: 'Fallback · AI unavailable',
+            NATIVE_FALLBACK: 'Native agent · Fallback',
+            NATIVE: 'Native agent'
+          }
+
+          setStatus(
+            tools
+              ? 'Tools used · ' + tools
+              : sourceLabels[r.source ?? ''] ?? 'Ready'
+          )
           break
         }
         setStatus('Waiting for the counter…')
@@ -136,8 +148,30 @@ export default function VoicePractice() {
   return <details className="practice">
     <summary>Practice with Cookie · No Twilio charges</summary>
     <p>Uses the local AI and demo counter. Your browser may send speech to its own provider. Use sample data only.</p>
-    <label><input type="checkbox" checked={native} disabled={busy || paid || listening}
-      onChange={e => { reset(); setNative(e.target.checked) }} /> Native Ollama tools · local practice only</label>
+    <label>
+      AI Engine · Local practice only
+
+      <select
+        value={engine}
+        disabled={busy || paid || listening}
+        onChange={e => {
+          reset()
+          setEngine(e.target.value as Engine)
+        }}
+      >
+        <option value="classic">
+          Classic — Original Agent
+        </option>
+
+        <option value="native">
+          Native — AI Tool Calling
+        </option>
+
+        <option value="structured">
+          Structured — Phase 4
+        </option>
+      </select>
+    </label>
     <blockquote aria-live="polite">{reply}</blockquote>
     <form onSubmit={e => { e.preventDefault(); void ask(text) }}>
       <input aria-label="Question for Cookie" placeholder="Ask Cookie…" value={text}

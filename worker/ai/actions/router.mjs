@@ -7,6 +7,7 @@ export function routeIntents(result) {
   const inventoryRequests = [];
   const clarifications = [];
 
+  let ending = false;
   for (const item of result.intents) {
     switch (item.intent) {
 
@@ -84,9 +85,7 @@ export function routeIntents(result) {
         break;
 
       case "GOODBYE":
-        actions.push({
-          type: "END_CALL",
-        });
+        ending = true;
         break;
 
       case "GENERAL":
@@ -112,6 +111,7 @@ export function routeIntents(result) {
     });
   }
 
+  if (ending) actions.push({type:"END_CALL"});
   return {
     actions,
     clarifications,

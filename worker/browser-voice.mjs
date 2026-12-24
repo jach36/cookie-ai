@@ -3,6 +3,10 @@ import { processMessage } from "./ai/agent.mjs";
 import { createConversation } from "./ai/conversation/memory.mjs";
 import { ASSIST, emptySpeech } from "./ai/conversation/recovery.mjs";
 import { findRequest, cancelRequest } from "./inventory/requests/repository.mjs";
+import {
+  runStructuredAgent
+} from "./ai/structured-agent.mjs";
+
 
 export function sdkEnabled(env) {
   return env.ENABLE_VOICE_SDK === "true" && Boolean(env.TWILIO_API_KEY_SECRET) &&
@@ -35,7 +39,7 @@ export async function browserVoice(req, env, data = null) {
   const local = !data;
   const url = new URL(req.url);
   const db = env.DB;
-  let session, text, op, native = false;
+  let session, text, op, engine = "classic";
   if (local) {
     if (env.LOCAL_DEMO !== "true" || !["localhost","127.0.0.1"].includes(url.hostname) ||
         req.method !== "POST" || req.headers.get("origin") !== url.origin ||
@@ -45,7 +49,15 @@ export async function browserVoice(req, env, data = null) {
     if (body.op === "status") return json({ enabled: sdkEnabled(env) });
     if (body.op === "token") return sdkEnabled(env) ? issueToken(env) : unavailable();
     ({ session, text, op } = body);
-    native = body.engine === "native";
+    const supportedEngines = [
+      "classic",
+      "native",
+      "structured"
+    ];
+
+    engine = supportedEngines.includes(body.engine)
+      ? body.engine
+      : "classic";
   } else {
     if (!sdkEnabled(env) || data.get("AccountSid") !== env.TWILIO_ACCOUNT_SID || !data.get("CallSid")) return unavailable();
     session = url.searchParams.get("step");
@@ -104,14 +116,39 @@ export async function browserVoice(req, env, data = null) {
     text = text.slice(0,260);
     const fallback = () => ASSIST;
     try {
-      const result = local && native
-        ? await (await import("./ai/native/agent.mjs")).runAgent(text,{ conversation:state.conversation, db })
-        : await processMessage(text,new Date(),state.conversation,db);
+      let result;
+
+      if (local && engine === "structured") {
+        result = await runStructuredAgent(text, {
+          conversation: state.conversation,
+          db
+        });
+
+      } else if (local && engine === "native") {
+        const { runAgent } = await import(
+          "./ai/native/agent.mjs"
+        );
+
+        result = await runAgent(text, {
+          conversation: state.conversation,
+          db
+        });
+
+      } else {
+        result = await processMessage(
+          text,
+          new Date(),
+          state.conversation,
+          db
+        );
+      }
+
       tools = result.trace?.map(call => call.name);
       source = result.source;
       state.pending = result.executed.results.find(r => r.requestId)?.requestId;
       end = result.executed.results.some(r => r.endCall);
-      reply = end ? "Thanks for calling Iverson Cookies!" : result.response || fallback();
+      reply = result.response || ( end ? "Thanks for calling Iverson Cookies!" : fallback());
+      
     } catch {
       source = "FALLBACK";
       reply = fallback();

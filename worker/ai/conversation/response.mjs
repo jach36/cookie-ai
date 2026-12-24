@@ -186,6 +186,30 @@ export function generateConversationResponse(executed) {
 
   for (const result of executed.results) {
     switch (result.type) {
+      case "GET_MENU":
+        responses.push(result.success && result.data?.length
+          ? "The menu includes " + new Intl.ListFormat("en").format(result.data) + "."
+          : "I couldn't pull up the menu.");
+        break;
+      case "EXPLAIN_PREPAYMENT":
+        responses.push(result.data?.requiresPrepayment
+          ? "A hold requires advance payment through the owner. Please don't share card details here."
+          : "Please contact the bakery to arrange a hold.");
+        break;
+      case "REQUEST_TRANSFER":
+        responses.push("I can't transfer this call right now.");
+        break;
+      case "VERIFY_CUSTOMER":
+        responses.push("I can't verify a balance here. Please check with the bakery.");
+        break;
+      case "GENERAL_CONVERSATION":
+        responses.push(ASSIST);
+        break;
+      case "END_CALL":
+        break;
+      default:
+        responses.push("I couldn't complete that part of your request.");
+        break;
       case "CHECK_STOCK":
         responses.push(
             generateInventoryResponse(result)
@@ -217,23 +241,20 @@ export function generateConversationResponse(executed) {
     }
   }
 
-  const clarifications = executed.clarifications;
-
-  if (clarifications.length > 0) {
-    const quantityQuestions = clarifications.filter(
-        item => item.type === "ASK_QUANTITY"
-    );
-
-    if (quantityQuestions.length > 1) {
-        responses.push(
-        "About how many of each were you looking for?"
-        );
-    } else {
-        responses.push(
-        generateClarificationResponse(clarifications[0])
-        );
-    }
+  const clarifications = executed.clarifications ?? [];
+  // The router waits for all details before sending one batch to staff.
+  if (clarifications.length && executed.inventoryRequests?.length &&
+      !executed.results.some(r=>r.type==="CHECK_STOCK")) {
+    const ready = executed.inventoryRequests.map(i=>[i.quantity, i.flavor].filter(Boolean).join(" "));
+    responses.push("I have " + new Intl.ListFormat("en").format(ready) + " on your list to check.");
   }
-
+  const counts = clarifications.filter(c=>c.type==="ASK_QUANTITY");
+  for (const item of clarifications) {
+    const question = item.type==="ASK_QUANTITY" && counts.length>1
+      ? "About how many of each were you looking for?"
+      : generateClarificationResponse(item);
+    if (!responses.includes(question)) responses.push(question);
+  }
+  if (executed.results.some(r=>r.type==="END_CALL")) responses.push("Thanks for calling. Goodbye!");
   return responses.join(" ") || null;
 }

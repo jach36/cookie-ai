@@ -99,11 +99,77 @@ export function cleanIntents(items, message) {
       new Set(items.map(i => i.intent)).size > 2) return [{intent:conversationalFallback(message)}];
   const unique = new Map();
   for (const item of items) {
-    if (item.intent === "GOODBYE" && !/\b(bye|goodbye|hang up|good night|all set|that's (it|all)|no thanks|no thank you|take care|have a (nice|good|great))\b/i.test(message)) continue;
-    if (item.intent === "TRANSFER" && !wantsTransfer(message)) continue;
+  if (
+    item.intent === "GOODBYE" &&
+    !wantsToEndCall(message)
+  ) {
+    continue;
+  }    
+  if (item.intent === "TRANSFER" && !wantsTransfer(message)) continue;
     unique.set(JSON.stringify(item),item);
   }
   const list = [...unique.values()];
   const specific = list.filter(i => !["GENERAL","UNKNOWN"].includes(i.intent));
   return specific.length ? specific : [list.find(i=>i.intent==="GENERAL") ?? {intent:conversationalFallback(message)}];
+}
+
+export function validateTaskLabels(labels, message) {
+  const text = message.toLowerCase().trim();
+
+  const uniqueLabels = [...new Set(labels)];
+
+  const validated = uniqueLabels.filter(label => {
+    switch (label) {
+      case "TRANSFER":
+        return wantsTransfer(text);
+
+      case "REWARDS_BALANCE":
+        return /\b(balance|rewards?|points?|gift cards?|coupons?)\b/i
+          .test(text);
+
+      case "RESERVATION":
+        return /\b(hold|reserve|reservation|save|aside|prepay|stash)\b/i
+          .test(text);
+
+      case "MENU":
+        return uniqueLabels.length === 1 ||
+          /\b(menu|flavou?rs?|varieties|kinds|types|selection)\b/i
+            .test(text);
+
+      case "PRICING":
+        return uniqueLabels.length === 1 ||
+          /\b(price|pricing|cost|much|worth|dollars?|bucks?|pay|damage)\b|\$/i
+            .test(text);
+
+      case "GOODBYE":
+        return wantsToEndCall(text);
+
+      default:
+        return true;
+    }
+  });
+
+  return validated.length
+    ? validated
+    : ["UNKNOWN"];
+}
+
+export function wantsToEndCall(message) {
+  const text = message
+    .toLowerCase()
+    .replace(/’/g, "'")
+    .replace(/[.!?,]+$/g, "")
+    .trim();
+
+  const negative =
+    /\b(don't|do not|dont|never|not|wait|hold on)\b/;
+
+  if (negative.test(text)) {
+    return false;
+  }
+
+  const ending =
+    /^(?:(?:okay|ok|alright|thanks|thank you|well)[,\s]+)*(?:bye|goodbye|bye bye|hang up|you can hang up|that's all|that's it|i'm all set|that's everything|have a good day|take care)$/;
+
+  return ending.test(text);
 }

@@ -16,6 +16,16 @@ export async function detectIntent(
     return validatedIntent.parse(ruleResult);
   }
   
+  const result = await interpretLanguage(userMessage, baseUrl, model, history);
+  const normalized = result.intents.map(item => ({
+    ...item,
+    flavor: normalizeFlavor(item.flavor),
+  }));
+  return validatedIntent.parse({ intents: cleanIntents(normalized, userMessage) });
+}
+
+// Isolated model path for comparing interpretation before rule-based cleanup.
+export async function interpretLanguage(userMessage, baseUrl, model, history = "") {
   const systemPrompt = `
 Classify a bakery caller's message as ordered JSON intents. Do not answer it.
 Use the smallest complete list. One entry per distinct request, in spoken order.
@@ -81,10 +91,5 @@ You may receive previous conversation history.
 
   const parsed = JSON.parse(data.response);
 
-  const result = validatedIntent.parse(parsed);
-  const normalized = result.intents.map(item => ({
-    ...item,
-    flavor: normalizeFlavor(item.flavor),
-  }));
-  return validatedIntent.parse({ intents: cleanIntents(normalized, userMessage) });
+  return validatedIntent.parse(parsed);
 }
