@@ -2,6 +2,13 @@ import {route} from '../worker/phone.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import fs from 'node:fs'
 import assert from 'node:assert'
+import { mock } from 'node:test';
+
+mock.timers.enable({
+  apis: ['Date'],
+  now: Date.parse('2026-12-22T14:00:00-05:00')
+});
+
 const db=new DatabaseSync(':memory:');for(const file of fs.readdirSync('./drizzle').filter(f=>f.endsWith('.sql')).sort()) db.exec(fs.readFileSync('./drizzle/'+file,'utf8'))
 const env={DB:{batch:statements=>statements.map(s=>s.run()),prepare:q=>({bind:(...v)=>({first:()=>db.prepare(q).get(...v),all:()=>({results:db.prepare(q).all(...v)}),run:()=>({meta:db.prepare(q).run(...v)})})})},OWNER_EMAIL:'x',VOICE_PATH:'trial'}
 let url='https://example.com/voice/trial'
@@ -72,3 +79,4 @@ assert.equal((await sdk(startUrl,{CookieTicket:ticket})).status,404)
 const next=greeting.match(/action="([^"]+)"/)[1]
 assert.equal((await sdk(next,{CallSid:'wrong'})).status,404)
 assert.match(await (await sdk(next,{SpeechResult:example})).text(),/28/)
+mock.timers.reset();
