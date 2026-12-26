@@ -22,7 +22,9 @@ export function routeIntents(result) {
           break;
         }
 
-        const validated = validateInventoryRequest(item);
+        // One is the minimum availability threshold when the caller only wants a count.
+        const exact = result.exactCounts && !item.quantity && !item.dollarAmount;
+        const validated = validateInventoryRequest(exact ? { ...item, quantity: 1 } : item);
 
         if (!validated.valid) {
             clarifications.push({
@@ -39,6 +41,7 @@ export function routeIntents(result) {
         inventoryRequests.push({
             flavor: validated.flavor,
             quantity: validated.quantity,
+            ...(exact ? { needsExactCount: true } : {}),
             dollarAmount: validated.dollarAmount,
         });
 

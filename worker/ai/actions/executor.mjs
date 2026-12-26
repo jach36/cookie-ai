@@ -7,7 +7,7 @@ import {
   evaluateInventory,
 } from "../../inventory/service.mjs";
 
-export async function executeAction(action, now = new Date(), db = null, callId = null) {
+export async function executeAction(action, now = new Date(), db = null, callId = null, inventoryNow = now) {
   switch (action.type) {
 
     case "GET_HOURS": {
@@ -63,12 +63,12 @@ export async function executeAction(action, now = new Date(), db = null, callId 
       const availability = await evaluateInventory(
         db,
         action.items,
-        now.getTime()
+        inventoryNow.getTime()
       );
 
       let requestId = null;
       if (db && callId && availability.requiresEmployee) {
-        const nowMs = now.getTime();
+        const nowMs = inventoryNow.getTime();
         const request = createInventoryRequest({ ...availability, items: action.items }, nowMs);
         requestId = await enqueueRequest(db, { ...request, callId, now: nowMs });
       }
@@ -137,15 +137,16 @@ export async function executeAction(action, now = new Date(), db = null, callId 
 
 export async function executeTools(
   routedResult,
-  now = new Date(),
+  now = new  Date(),
   db = null,
-  callId = null
+  callId = null,
+  inventoryNow = now
 ) {
   const results = [];
 
   for (const action of routedResult.actions) {
     try {
-      const result = await executeAction(action, now, db, callId);
+      const result = await executeAction(action, now, db, callId, inventoryNow);
 
       results.push(result);
 

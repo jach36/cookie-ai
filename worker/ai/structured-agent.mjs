@@ -1,28 +1,13 @@
 import { interpretTasks } from "./intent/tasks.mjs";
-
 import { routeIntents } from "./actions/router.mjs";
-
 import { executeTools } from "./actions/executor.mjs";
-
-import {
-  generateConversationResponse
-} from "./conversation/response.mjs";
-
-import {
-  createConversation
-} from "./conversation/memory.mjs";
-
-import {
-  ASSIST
-} from "./conversation/recovery.mjs";
-
-import {
-  detectSmallTalk
-} from "./conversation/small-talk.mjs";
-
-import {
-  generateReply
-} from "./conversation/generate-reply.mjs";
+import {generateConversationResponse} from "./conversation/response.mjs";
+import {createConversation} from "./conversation/memory.mjs";
+import {ASSIST} from "./conversation/recovery.mjs";
+import {detectSmallTalk} from "./conversation/small-talk.mjs";
+import {generateReply} from "./conversation/generate-reply.mjs";
+import {generatePickupResponse, generateArrivalResponse} from "./conversation/pickup-response.mjs";
+import {interpretArrival} from "./intent/arrival.mjs";
 
 import {
   evaluateBoundary,
@@ -36,29 +21,67 @@ export async function runStructuredAgent(
     conversation = createConversation(),
     db = null,
     now = new Date(),
+    inventoryNow = now,
     model = "llama3.2:3b",
-    baseUrl = "http://ollama:11434"
+    baseUrl = "http://ollama:11434",
+    signal
   } = {}
 ) {
-  const start = performance.now(); 
+  const start = performance.now();
+  const previousStock = conversation.activeTasks?.filter(item => item.intent === "CHECK_INVENTORY") ?? [];
+  const hasArrivalContext =
+    conversation.pickup?.awaitingArrivalTime ||
+    conversation.focus === "ARRIVAL";
+
+  const arrival = hasArrivalContext
+    ? interpretArrival(message, now)
+    : null;
 
 const smallTalkType = detectSmallTalk(message);
 
-const detected = smallTalkType
-  ? {
-      intents: [
-        {
-          intent: "GENERAL"
-        }
-      ],
-      source: "SMALL_TALK"
+let detected;
+
+if (arrival) {
+  detected = {
+    intents: [],
+    source: "ARRIVAL_CONTEXT"
+  };
+
+} else if (smallTalkType) {
+  detected = {
+    intents: [
+      {
+        intent: "GENERAL"
+      }
+    ],
+    source: "SMALL_TALK"
+  };
+
+} else {
+  detected = await interpretTasks(
+    message,
+    baseUrl,
+    model,
+    conversation,
+    signal
+  );
+}
+
+if (!arrival) {
+  const businessIntent = detected.intents.find(
+    item =>
+      !["GENERAL", "UNKNOWN"].includes(item.intent)
+  );
+
+  if (businessIntent) {
+    conversation.focus = businessIntent.intent;
+
+    if (conversation.pickup) {
+      conversation.pickup.awaitingArrivalTime = false;
     }
-  : await interpretTasks(
-      message,
-      baseUrl,
-      model,
-      conversation
-    );
+  }
+}
+signal?.throwIfAborted();
 
   const routed = routeIntents(detected);
 
@@ -66,7 +89,8 @@ const detected = smallTalkType
     routed,
     now,
     db,
-    conversation.callId
+    conversation.callId,
+    inventoryNow
   );
 
 const isGeneralConversation =
@@ -82,7 +106,19 @@ const boundaryState = evaluateBoundary(
 let response;
 let responseSource;
 
-if (boundaryState !== BOUNDARY_STATES.NORMAL) {
+if (arrival) {
+  response = generateArrivalResponse({
+    arrival,
+    conversation,
+    now
+  });
+
+  responseSource = "PICKUP_POLICY";
+
+  conversation.smallTalkCount = 0;
+  conversation.boundaryWarning = false;
+
+} else if (boundaryState !== BOUNDARY_STATES.NORMAL) {
   response = getBoundaryResponse(boundaryState);
 
   responseSource = "BOUNDARY";
@@ -101,7 +137,8 @@ if (boundaryState !== BOUNDARY_STATES.NORMAL) {
     category: smallTalkType ?? "CASUAL",
     conversation,
     model,
-    baseUrl
+    baseUrl,
+    signal
   });
 
   response = generated.response;
@@ -109,9 +146,52 @@ if (boundaryState !== BOUNDARY_STATES.NORMAL) {
 
 } else {
   response =
-    generateConversationResponse(executed) || ASSIST;
+    generateConversationResponse(executed, previousStock) || ASSIST;
 
   responseSource = "BUSINESS_LOGIC";
+
+  const inventoryResult =
+    executed.results.find(
+      result =>
+        result.type === "CHECK_STOCK" &&
+        result.success
+    );
+
+  // Acknowledge frustration once, without changing the result or promising stock.
+  if (!conversation.acknowledgedFrustration &&
+      /\b(?:frustrat(?:ed|ing)|disappointed|wasted (?:a |my )?trip|drove .{0,50}sold out)\b/i.test(message) &&
+      (inventoryResult || executed.clarifications.some(item => ["ASK_QUANTITY", "ASK_FLAVOR"].includes(item.type)))) {
+    conversation.acknowledgedFrustration = true;
+    response = "I'm sorry about that. " + response.replace(/^Sure! /, "");
+  }
+
+  const hasCachedAvailability =
+    inventoryResult?.data?.results?.some(
+      item => item.status === "RECENTLY_AVAILABLE"
+    );
+
+  if (
+    hasCachedAvailability &&
+    !inventoryResult.data.requiresEmployee
+  ) {
+    const pickupReply = generatePickupResponse({
+      conversation,
+
+      now,
+
+      hasAvailability: true,
+
+      closingAlreadyMentioned:
+        inventoryResult.data.closingSoon
+    });
+
+    response = [
+      response,
+      pickupReply
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 }
 
   conversation.history.push({

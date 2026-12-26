@@ -2,12 +2,64 @@ import { route } from './phone.mjs';
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
+import { handleRelay } from "./voice/relay.mjs";
+import { validateTwilioRequest } from "./voice/signature.mjs";
 
 const worker = {
-  fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    
+  async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Simulate an authenticated owner during local development.
     const url = new URL(request.url);
+
+    // Twilio ConversationRelay connection
+    if (url.pathname === "/voice/relay/") {
+      if (
+        request.method !== "GET" ||
+        request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+      ) {
+        return new Response("Expected WebSocket connection", {
+          status: 426
+        });
+      }
+
+      const isValid = await validateTwilioRequest(request, env);
+
+      if (!isValid) {
+        console.warn("Rejected unauthorized relay connection");
+
+        return new Response("Forbidden", {
+          status: 403
+        });
+      }
+
+      console.log("Authenticated Twilio relay connection");
+
+      const isLocalSimulation =
+        env.LOCAL_DEMO === "true" &&
+        ["localhost", "127.0.0.1"].includes(url.hostname) &&
+        url.searchParams.has("test");
+
+      return handleRelay(request, env.DB, {
+        simulator: isLocalSimulation
+      });
+    }
+
+      if (url.pathname === "/voice/relay-test") {
+    const isLocal =
+      env.LOCAL_DEMO === "true" &&
+      ["localhost", "127.0.0.1"].includes(url.hostname);
+
+    const origin = request.headers.get("Origin");
+
+    if (!isLocal || origin !== url.origin) {
+      return new Response("Unavailable", {
+        status: 404
+      });
+    }
+
+    return handleRelay(request, env.DB, {
+      simulator: true
+    });
+  }
 
     if (
       env.LOCAL_DEMO === "true" &&
@@ -20,7 +72,7 @@ const worker = {
 
       request = new Request(request, { headers });
     }
-    if (/^\/(counter$|practice$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env);
+    if (/^\/(counter$|practice$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env, ctx);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

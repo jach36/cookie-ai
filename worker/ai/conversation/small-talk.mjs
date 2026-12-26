@@ -11,14 +11,14 @@ export const SMALL_TALK_TYPES = Object.freeze({
 const RESPONSES = {
     GREETING: [
     "Hi there! How can I help you today?",
-    "Hello! How may I assist you?",
+    "Hi! What can I do for you?",
     "Hey there! What can I help you with?",
     ],
 
     HOW_ARE_YOU: [
-    "I'm doing great, thanks for asking! How can I help?",
-    "I'm doing well, thank you! What can I do for you today?",
-    "I'm good, thanks! How may I assist you?",
+    "I'm good, thanks for asking!",
+    "Doing well, thanks for asking. How about you?",
+    "Pretty good, thanks for asking!",
     ],
 
     THANK_YOU: [
@@ -41,9 +41,8 @@ const RESPONSES = {
     ],
 
     NEGATIVE_REPLY: [
-        "I'm sorry to hear that. I hope things get better.",
-        "Aw, I'm sorry. Hopefully your day turns around.",
-        "That sounds like a rough day. I'm sorry to hear that.",
+        "Oh, I'm sorry to hear that.",
+        "I'm sorry. I hope things get a little easier.",
     ],
 };
 
@@ -82,7 +81,7 @@ const PATTERNS = {
     /^(?:hi|hey|hello|howdy|yo|good morning|good afternoon|good evening)(?: there| cookie)?$/i,
 
   HOW_ARE_YOU:
-    /^(?:how are you|how are you doing|how's it going|how you doing|how have you been|how's your day)(?: today)?$/i,
+    /^(?:how are you|how are you doing|how's it going|how you doing|how are things|how are you feeling|how have you been|how's your day)(?: today)?$/i,
 
   THANK_YOU:
     /^(?:thanks|thank you|thanks a lot|thank you so much|appreciate it|i appreciate it)$/i,
@@ -94,7 +93,7 @@ const PATTERNS = {
     /^(?:good|great|pretty good|doing well|i'm good|i'm doing good|i'm doing well|can't complain)$/i,
 
   NEGATIVE_REPLY:
-    /^(?:not great|not good|pretty bad|i've had better days|rough day)$/i,
+    /^(?:not great|not good|pretty bad|i've had better days|rough day|(?:today|it)('s| has) been (?:a )?(?:rough|exhausting|hard)(?: day)?)$/i,
 };
 
 export function detectSmallTalk(message) {
@@ -106,6 +105,7 @@ export function detectSmallTalk(message) {
     .toLowerCase()
     .replace(/’/g, "'")
     .replace(/[.,!?]+$/g, "")
+    .replace(/^(?:hey|hi|hello)[, ]+(?:cookie[, ]+)?(?=how\b)/, "")
     .replace(/\s+/g, " ")
     .trim();
 

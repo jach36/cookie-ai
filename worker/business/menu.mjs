@@ -21,8 +21,10 @@ export const PRICING = {
 
 export const BUSINESS_RULES = {
   requiresPrepaymentForHold: true,
-  closingWarningMinutes: 30, // Change as needed to warn customers to head to shop soon
-  openingAlertMinutes: 30, // ^^
+  closingWarningMinutes: 30,
+  pickupInquiryMinutes: 90,
+  lateArrivalBufferMinutes: 15,
+  openingAlertMinutes: 30,
   allowPartialQuantityInquiry: true,
 };
 

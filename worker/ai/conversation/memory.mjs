@@ -8,6 +8,14 @@ export function createConversation() {
     lastResponse: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    pickup: {
+        awaitingArrivalTime: false,
+        arrivalMinutes: null,
+        arrivalStatus: null,
+        reservationPolicyExplained: false,
+        closingWarningGiven: false
+    },
+    focus: null,
   };
 }
 

@@ -1,3 +1,4 @@
+import { CALL_GREETING } from "./voice/messages.mjs";
 import { SignJWT } from "jose";
 import { processMessage } from "./ai/agent.mjs";
 import { createConversation } from "./ai/conversation/memory.mjs";
@@ -107,7 +108,7 @@ export async function browserVoice(req, env, data = null) {
       state.conversation.lastResponse = reply;
     }
   } else if (!session && !text) {
-    reply = "Hi, I'm Cookie, the virtual assistant at Iverson Cookies. How can I help?";
+    reply = CALL_GREETING;
   } else if (typeof text !== "string" || emptySpeech(text)) {
     reply = ASSIST;
   } else if (/(?:\d[ -]*){4,}|card number|cvv|security code/i.test(text)) {

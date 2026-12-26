@@ -6,7 +6,8 @@ export async function generate({
   temperature = 0,
   maxTokens = 128,
   format,
-  timeoutMs = 30000
+  timeoutMs = 30000,
+  signal
 }) {
   const response = await fetch(
     `${baseUrl}/api/generate`,
@@ -30,7 +31,12 @@ export async function generate({
         }
       }),
 
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: signal
+        ? AbortSignal.any([
+            signal,
+            AbortSignal.timeout(timeoutMs)
+            ])
+        : AbortSignal.timeout(timeoutMs)
     }
   );
 

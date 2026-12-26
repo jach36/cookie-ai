@@ -14,7 +14,7 @@ import {
 import { ASSIST } from "./recovery.mjs";
 
 export function validateReply(response, category) {
-  if (typeof response !== "string") {
+  if (typeof response !== "string" || /[<>*#\[\]()\n]|\p{Extended_Pictographic}|\b(?:we|our|i understand how you feel|as an ai|i can confirm)\b/iu.test(response)) {
     return false;
   }
 
@@ -24,6 +24,7 @@ export function validateReply(response, category) {
     return false;
   }
 
+  if (/Iverson Cookies|what can I get|what would you like to (?:buy|have)/i.test(text)) return false;
   const limits =
     PERSONALITY.responseLimits[category] ??
     PERSONALITY.responseLimits.CASUAL;
@@ -33,7 +34,7 @@ export function validateReply(response, category) {
   const sentences =
     text.match(/[.!?]+/g)?.length ?? 0;
 
-  if (words > limits.maxWords) {
+  if (/^(?:cookie|caller|assistant):/i.test(text) || words > limits.maxWords) {
     return false;
   }
 
@@ -61,30 +62,29 @@ export async function generateReply({
   conversation,
   model = "llama3.2:3b",
   provider = "ollama",
-  baseUrl = "http://ollama:11434"
+  baseUrl = "http://ollama:11434",
+  signal
 }) {
+  // Short social turns should not trigger a hold while the local model warms up.
+  if (["GREETING", "HOW_ARE_YOU", "THANK_YOU", "COMPLIMENT", "POSITIVE_REPLY", "NEGATIVE_REPLY"].includes(category)) {
+    return { response: selectSmallTalkResponse(category, conversation), source: "PERSONALITY" };
+  }
+  const longShift = /\b(?:long|rough|exhausting) (?:day|shift)|(?:off|done with) work\b/i.test(message);
   try {
     const generate = getProvider(provider);
 
     const response = await generate({
       model,
       baseUrl,
-
       system: buildSystemPrompt(category),
-
-      prompt: buildConversationPrompt(
-        message,
-        conversation
-      ),
-
+      prompt: buildConversationPrompt( message, conversation),
       temperature: PERSONALITY.temperature,
-
       maxTokens: PERSONALITY.maxTokens,
-
-      timeoutMs: 10000
+      timeoutMs: 10000,
+      signal,
     });
 
-    if (validateReply(response, category)) {
+    if (validateReply(response, category) && response.trim() !== conversation.lastResponse) {
       return {
         response: response.trim(),
         source: "AI_GENERATED"
@@ -92,14 +92,18 @@ export async function generateReply({
     }
 
   } catch (error) {
+    if (signal?.aborted) {
+        throw error;
+    }
+
     console.error(
-      "Conversational generation failed:",
-      error.message
+        "Conversational generation failed:",
+        error.message
     );
   }
 
   return {
-    response:
+    response: longShift ? "I hope you get a chance to relax." :
       selectSmallTalkResponse(
         category,
         conversation

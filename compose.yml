@@ -9,7 +9,8 @@ services:
         condition: service_healthy
     
     command: >
-      sh -c "npx wrangler d1 migrations apply DB
+      sh -c "rm -f /app/.vinext/dev/lock.json
+      && npx wrangler d1 migrations apply DB
       --local
       --config wrangler.local.jsonc
       --persist-to .wrangler/state

@@ -19,6 +19,10 @@ export function checkAvailability(
     };
   }
 
+  if (request.needsExactCount && cached.exactQuantity == null) {
+    return { flavor, status: "NEEDS_CONFIRMATION", reason: "EXACT_COUNT_REQUIRED" };
+  }
+
   if (cached.minimumQuantity == null) {
     return {
       flavor,

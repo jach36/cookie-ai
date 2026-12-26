@@ -23,7 +23,7 @@ function formatHour(hour) {
 
 function generateHoursResponse(data) {
   if (data.status === "HOLIDAY_UNCONFIRMED") {
-    return "Our holiday hours haven't been confirmed yet.";
+    return "I don't have confirmed hours for the holiday yet.";
   }
 
   const opening = formatHour(data.openingHour);
@@ -34,7 +34,7 @@ function generateHoursResponse(data) {
         return `The bakery opens soon! Today's hours are ${opening} to ${closing}.`;
 
     case "OPEN":
-        return `The bakery's open right now and closes at ${closing} today!`;
+        return `The bakery closes at ${closing} today.`;
 
     case "CLOSING_SOON":
         return `The bakery's still open, but it closes at ${closing}. I'd head over soon if you're coming!`;
@@ -58,13 +58,13 @@ function generateClarificationResponse(clarification) {
       return `About how many ${flavor} were you looking for?`;
 
     case "UNKNOWN_FLAVOR":
-      return "I don't recognize that flavor. Would you like to hear what we carry?";
+      return "I don't recognize that flavor. Would you like me to read the menu?";
 
     case "INVALID_QUANTITY":
       return "Could you tell me roughly how many cookies you'd like?";
 
     case "INVALID_PACKAGE_PRICE":
-      return "Our regular packages go up in five-dollar increments, from five to fifty dollars. Which size would you like?";
+      return "Regular cookies come in five-dollar steps, from five to fifty dollars. What size did you have in mind?";
 
     case "CLARIFY_QUANTITY_OR_PRICE":
       return "Would you like me to check by the number of cookies or by the dollar amount?";
@@ -91,7 +91,7 @@ function generatePricingResponse(data) {
   return `For $${price}, you get ${quantity} regular cookies!`;
 }
 
-function generateInventoryResponse(result) {
+function generateInventoryResponse(result, previousStock) {
   if (!result.success) {
     if (result.data?.status) {
       return generateHoursResponse(result.data);
@@ -155,11 +155,19 @@ function generateInventoryResponse(result) {
   }
 
   if (requiresEmployee) {
-    responses.push(
-      result.requestId
-        ? "I've asked the bakery to check. One moment, please."
-        : "I'd need to double-check with the bakery."
-    );
+    const items = result.data.items ?? [];
+    const before = previousStock[0];
+    const after = items[0];
+    const changed = previousStock.length === 1 && items.length === 1 &&
+      before.quantity && after.quantity && before.quantity !== after.quantity &&
+      before.flavor === after.flavor;
+    if (!result.requestId) {
+      responses.push("I'd need to double-check with the bakery.");
+    } else if (changed) {
+      responses.push(`Got it, ${after.quantity} instead. Let me check.`);
+    } else {
+      responses.push("Let me check with the bakery. One moment, please.");
+    }
   }
 
   if (closingSoon) {
@@ -181,7 +189,7 @@ function generateInventoryResponse(result) {
   return responses.join(" ");
 }
 
-export function generateConversationResponse(executed) {
+export function generateConversationResponse(executed, previousStock = []) {
   const responses = [];
 
   for (const result of executed.results) {
@@ -193,7 +201,7 @@ export function generateConversationResponse(executed) {
         break;
       case "EXPLAIN_PREPAYMENT":
         responses.push(result.data?.requiresPrepayment
-          ? "A hold requires advance payment through the owner. Please don't share card details here."
+          ? "The owner can hold them with advance payment by phone. Please don't give me your card details."
           : "Please contact the bakery to arrange a hold.");
         break;
       case "REQUEST_TRANSFER":
@@ -212,7 +220,7 @@ export function generateConversationResponse(executed) {
         break;
       case "CHECK_STOCK":
         responses.push(
-            generateInventoryResponse(result)
+            generateInventoryResponse(result, previousStock)
         );
         break;
       case "GET_HOURS":

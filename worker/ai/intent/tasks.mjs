@@ -83,7 +83,7 @@ export function extractDetails(message, labels) {
 }
 
 // Supply one conversation object per caller. Keep only the active request.
-export async function interpretTasks(message,baseUrl,model,conversation={}) {
+export async function interpretTasks(message,baseUrl,model,conversation={}, signal) {
   const text = message.toLowerCase().trim().replace(/[.!?]+$/, "");
   const previous = conversation.activeTasks ?? [];
   const save = (intents, source = "CONTEXT") => {
@@ -110,6 +110,11 @@ export async function interpretTasks(message,baseUrl,model,conversation={}) {
     const names = productReferences(text);
     const stock = previous.filter(i=>i.intent==="CHECK_INVENTORY");
     const last = previous.at(-1);
+    if (stock.length && stock.every(item => item.flavor) &&
+        stock.some(item => !item.quantity && !item.dollarAmount) &&
+        /^(?:just checking|just curious|any at all|whatever)$/.test(text)) {
+      return { intents: stock, source: "CONTEXT", exactCounts: true };
+    }
     if (last.intent==="BUSINESS_HOURS" &&
         /^(?:(?:what|how) about |and )?(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/.test(text)) {
       return save(extractDetails(message,["BUSINESS_HOURS"]).intents);
@@ -194,7 +199,12 @@ export async function interpretTasks(message,baseUrl,model,conversation={}) {
 
   const response = await fetch(baseUrl+"/api/generate",{
     method:"POST", headers:{"Content-Type":"application/json"},
-    signal:AbortSignal.timeout(30000),
+    signal: signal
+      ? AbortSignal.any([
+          signal,
+          AbortSignal.timeout(30000)
+        ])
+      : AbortSignal.timeout(30000),
     body:JSON.stringify({model,format,stream:false,prompt:message,
       system:"Return only a JSON array of bakery task labels in order. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => [\"CHECK_INVENTORY\"]",
       options:{temperature:0,num_predict:96}})
