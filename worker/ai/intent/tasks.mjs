@@ -1,10 +1,12 @@
+import { normalizeSpeech, stockSpeech } from "./speech.mjs";
+import { knowledgeLabels, knowledgePrompt, matchKnowledge } from "../knowledge.mjs";
 import { intents, validatedIntent } from "./schema.mjs";
 import { amountHints } from "../native/tools.mjs";
 import { productReferences } from "../native/interpret.mjs";
 import { detectRuleBasedIntents } from "./rules.mjs";
 import { simpleIntent, cleanIntents, validateTaskLabels} from "./signals.mjs";
 
-const format = {type:"array", minItems:1, items:{type:"string", enum:intents}};
+const format = {type:"array", minItems:1, items:{type:"string", enum:[...intents, ...knowledgeLabels, "UNCONFIRMED"]}};
 
 export function extractDetails(message, labels) {
   if (!Array.isArray(labels) || !labels.length || labels.some(label=>!intents.includes(label))) {
@@ -84,6 +86,18 @@ export function extractDetails(message, labels) {
 
 // Supply one conversation object per caller. Keep only the active request.
 export async function interpretTasks(message,baseUrl,model,conversation={}, signal) {
+  message = normalizeSpeech(message);
+  const suggestion = conversation.flavorSuggestion;
+  delete conversation.flavorSuggestion;
+  // Keep the original utterance intact unless a whole clause is a handbook question.
+  const clauses = message.split(/\s+(?:and|also|plus)\s+(?=(?:what|when|where|how|can|could|are|is|do|does|will|would|i need|i want)\b)|[?]+\s+(?=\w)/i);
+  const topics = clauses.map(matchKnowledge);
+  if (topics.some(Boolean)) {
+    const rest = clauses.filter((_, i) => !topics[i]).join(" and ");
+    const result = rest ? await interpretTasks(rest, baseUrl, model, conversation, signal)
+      : { intents: [], source: "HANDBOOK" };
+    return { ...result, knowledge: [...new Set([...topics.filter(Boolean), ...(result.knowledge ?? [])])] };
+  }
   const text = message.toLowerCase().trim().replace(/[.!?]+$/, "");
   const previous = conversation.activeTasks ?? [];
   const save = (intents, source = "CONTEXT") => {
@@ -100,6 +114,33 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
       ["CHECK_INVENTORY","PRICING","BUSINESS_HOURS"].includes(i.intent));
     return {...result, source};
   };
+  if (/^(?:(?:hi|hey|hello)[, ]+)?(?:i want|i need|i'd like|can i get|could i get|(?:do )?you (?:have|got)|do you sell) (?:some |any )?cookies?(?: please)?$/.test(text)) {
+    return save([{intent:"CHECK_INVENTORY"}], "FAST_PATH");
+  }
+  if (suggestion && /^(?:yes|yeah|yep|correct|right|that's right)(?: please)?$/.test(text)) {
+    return save([suggestion]);
+  }
+  if (suggestion && /^(?:no|nope|no thanks)$/.test(text)) {
+    return save([{intent:"CHECK_INVENTORY"}]);
+  }
+  const speech = stockSpeech(text);
+  const correctionTurn = /^(?:no[, ]|sorry|actually|i (?:mean|meant)|rather)/.test(text);
+  const priorHours = previous.at(-1)?.intent === "BUSINESS_HOURS";
+  if (speech && productReferences(text).length <= 1 && !/\b(?:replace|change|swap|switch|rather)\b/.test(text)) {
+    if (!speech.exact) {
+      const {counts,money} = amountHints(text);
+      if (counts.length <= 1 && !money.length) {
+        conversation.flavorSuggestion = {intent:"CHECK_INVENTORY",flavor:speech.name,quantity:counts[0] ?? null};
+        conversation.activeTasks = [];
+        return {intents:[], source:"CONTEXT", clarification:"Did you mean " + speech.name + "?"};
+      }
+    } else if (!correctionTurn || priorHours || suggestion || !previous.length) {
+      return save(extractDetails(message,["CHECK_INVENTORY"]).intents,"FAST_PATH");
+    }
+  }
+  if (priorHours && /\b(?:stock|available|are there|there are|do you have|cookies|flavor)\b/.test(text)) {
+    conversation.activeTasks = [];
+  }
   const unclear = () => save([{intent:"UNKNOWN"}]);
   if (/^(cancel|start over|never ?mind|forget it)$/.test(text)) {
     conversation.activeTasks = [];
@@ -205,15 +246,23 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
           AbortSignal.timeout(30000)
         ])
       : AbortSignal.timeout(30000),
-    body:JSON.stringify({model,format,stream:false,prompt:message,
-      system:"Return only a JSON array of bakery task labels in order. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => [\"CHECK_INVENTORY\"]",
+    body:JSON.stringify({model,format,stream:false,prompt:conversation.repair || correctionTurn || suggestion
+        ? JSON.stringify({ original: conversation.repair?.original, pendingFlavor: suggestion?.flavor, previousQuestion: conversation.lastResponse,
+            recent: conversation.history?.slice(-2), active: conversation.activeTasks, latest: message })
+        : message,
+      system:"If given a conversation, classify the latest reply using the preceding clarification. Treat corrections as replacing the misunderstood request. Prefer the latest explicit topic over prior context. Do not repeat completed actions. Use the following business facts for matching questions. Return their FAQ labels only when relevant. Use UNCONFIRMED for unsupported bakery facts. Use normal operational labels for live stock, hours, pricing and actions.\n"+knowledgePrompt+"\nReturn only a JSON array of bakery task labels in order. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => [\"CHECK_INVENTORY\"]",
       options:{temperature:0,num_predict:96}})
   });
   if (!response.ok) throw new Error("Ollama error "+response.status);
 
   const data = await response.json();
 
-  const labels = JSON.parse(data.response);
+  const output = JSON.parse(data.response);
+  const knowledge = output.filter(label => knowledgeLabels.includes(label) || label === "UNCONFIRMED");
+  const labels = output.filter(label => intents.includes(label));
+  if (knowledge.length && !labels.some(label => !["UNKNOWN","GENERAL"].includes(label))) {
+    return { intents: [], knowledge: knowledge.slice(0, 2), source: "OLLAMA" };
+  }
 
   const validatedLabels =
     validateTaskLabels(labels, message);
@@ -224,5 +273,6 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
   const cleaned =
     cleanIntents(extracted.intents, message);
 
-  return save(cleaned, "OLLAMA");
+  const result = save(cleaned, "OLLAMA");
+  return knowledge.length ? { ...result, knowledge: knowledge.slice(0, 2) } : result;
 }

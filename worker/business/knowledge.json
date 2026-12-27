@@ -1,0 +1,330 @@
+{
+  "sources": {
+    "home": "https://iversoncookies.com/",
+    "faq": "https://iversoncookies.com/faq",
+    "shipping": "https://iversoncookies.com/shipping",
+    "about": "https://iversoncookies.com/about",
+    "monthly": "https://iversoncookies.com/monthly",
+    "ownerNotes": "Project notes from the family. Verify landmarks before launch.",
+    "pickup": "https://iversoncookies.com/?mode=pickup#shop"
+  },
+  "facts": [
+    {
+      "id": "location",
+      "topics": [
+        "address",
+        "located",
+        "location",
+        "where are you",
+        "where is the bakery",
+        "where's the shop",
+        "where can i find you",
+        "directions",
+        "what mall",
+        "which mall",
+        "gps",
+        "zip code of the store"
+      ],
+      "answer": "Iverson Cookies is inside Iverson Mall at 3813 Branch Avenue, Temple Hills, Maryland 20748.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "landmarks",
+      "topics": [
+        "where are you inside the mall",
+        "where are you in the mall",
+        "inside the mall",
+        "in the mall",
+        "next to",
+        "nearby stores",
+        "what entrance",
+        "which entrance",
+        "food court",
+        "chipotle",
+        "mama lucia"
+      ],
+      "answer": "Look for Iverson Cookies near Chipotle and Mama Lucia inside the mall.",
+      "sources": [
+        "ownerNotes"
+      ]
+    },
+    {
+      "id": "identity",
+      "topics": [
+        "is this iverson",
+        "is this the cookie",
+        "did i reach iverson",
+        "right cookie shop",
+        "is this the great cookie place"
+      ],
+      "answer": "Yes, you've reached Iverson Mall Cookies in Temple Hills.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "history",
+      "topics": [
+        "history",
+        "how long have you been",
+        "when did you start",
+        "when did you first open",
+        "been around",
+        "family owned",
+        "how long have you been open"
+      ],
+      "answer": "The family opened the bakery in Temple Hills in 1979.",
+      "sources": [
+        "about"
+      ]
+    },
+    {
+      "id": "shipping",
+      "topics": [
+        "ship",
+        "shipped",
+        "shipping",
+        "mail cookies",
+        "mail them",
+        "out of state",
+        "send cookies",
+        "send a box",
+        "box sent",
+        "mail a box",
+        "send them",
+        "ships",
+        "send a gift",
+        "send a package"
+      ],
+      "answer": "The bakery ships to every state. For a gift, enter the recipient\u2019s name and address at checkout.",
+      "sources": [
+        "shipping"
+      ]
+    },
+    {
+      "id": "parties",
+      "topics": [
+        "platters",
+        "platter",
+        "cookie trays",
+        "party trays",
+        "birthday party",
+        "wedding",
+        "catering",
+        "tray for",
+        "baby shower",
+        "party tray",
+        "party platter",
+        "medium platter",
+        "small platter",
+        "large platter",
+        "platters shipped",
+        "party platters",
+        "platter shipped",
+        "platter delivered"
+      ],
+      "answer": "Party platters are pickup only. Small comes with 60 cookies, medium with 100 and large with 150. The choices are Snickerdoodles and chocolate chip.",
+      "sources": [
+        "faq",
+        "pickup"
+      ]
+    },
+    {
+      "id": "fundraising",
+      "topics": [
+        "fundraising",
+        "fundraiser",
+        "fundraisers",
+        "raise money",
+        "raise funds",
+        "collect money",
+        "pta",
+        "school benefit",
+        "school fundraiser"
+      ],
+      "answer": "The bakery helps schools, teams, religious groups and nonprofits raise money. Email the bakery with your fundraising goal to get started.",
+      "sources": [
+        "about"
+      ]
+    },
+    {
+      "id": "subscription",
+      "topics": [
+        "subscription",
+        "monthly box",
+        "every month",
+        "monthly cookies",
+        "recurring basis",
+        "monthly plan",
+        "renew automatically"
+      ],
+      "answer": "Choose three, six or twelve monthly boxes. You choose the shipping day and the plan stops after the last box. Shipping is extra for each box.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "contact",
+      "topics": [
+        "phone number",
+        "telephone number",
+        "contact number",
+        "call back number"
+      ],
+      "answer": "The bakery number is 301-899-2711.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "website",
+      "topics": [
+        "website",
+        "web site",
+        "web address",
+        "page online",
+        "browse your stuff online"
+      ],
+      "answer": "You can order at Iverson Cookies dot com.",
+      "sources": [
+        "home"
+      ]
+    },
+    {
+      "id": "favorites",
+      "topics": [
+        "best seller",
+        "best sellers",
+        "most popular",
+        "known for",
+        "recommend"
+      ],
+      "answer": "Snickerdoodles are the best seller. Chocolate chip and strawberry shortcake are popular too.",
+      "sources": [
+        "about"
+      ]
+    },
+    {
+      "id": "rates",
+      "topics": [
+        "how much is shipping",
+        "shipping price",
+        "shipping cost",
+        "shipping rates",
+        "how much to ship"
+      ],
+      "answer": "Up to two boxes ship at a flat rate to Maryland, DC, Virginia and North Carolina. Other prices depend on the destination. Enter your ZIP code at checkout.",
+      "sources": [
+        "shipping"
+      ]
+    },
+    {
+      "id": "special_shipping",
+      "topics": [
+        "internationally",
+        "international",
+        "overseas",
+        "alaska",
+        "hawaii",
+        "territories"
+      ],
+      "answer": "For Alaska, Hawaii, U.S. territories or other countries, I don't have confirmed rates. Please email the bakery for a quote.",
+      "sources": [
+        "shipping"
+      ]
+    },
+    {
+      "id": "first_box",
+      "topics": [
+        "first box",
+        "first month"
+      ],
+      "answer": "The earliest the first monthly box can ship is the month after you order.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "gift",
+      "topics": [
+        "gift note",
+        "gift message"
+      ],
+      "answer": "You can include a gift note at checkout.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "pickup",
+      "topics": [
+        "how soon can i pick up",
+        "pickup time",
+        "order ahead",
+        "online pickup",
+        "order for pickup",
+        "how much notice",
+        "pick up today",
+        "place a pickup order",
+        "pick up my order"
+      ],
+      "answer": "Online pickup needs three hours during business hours. Evening orders may be ready the next day. Choose a time at checkout.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "id",
+      "topics": [
+        "bring for pickup",
+        "bring to pick up",
+        "need id",
+        "show id"
+      ],
+      "answer": "Bring the order email and the ID of the person who placed the order.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "holiday",
+      "topics": [
+        "order during a holiday",
+        "order when you\u2019re closed",
+        "order on holidays"
+      ],
+      "answer": "You can still order online during a holiday closure. Checkout shows the earliest available date.",
+      "sources": [
+        "faq"
+      ]
+    },
+    {
+      "id": "returns",
+      "topics": [
+        "refund",
+        "refunds",
+        "returns",
+        "return policy",
+        "sales final"
+      ],
+      "answer": "All sales are final. If something went wrong with your order, please call the bakery at 301-899-2711.",
+      "sources": [
+        "shipping"
+      ]
+    },
+    {
+      "id": "treats",
+      "topics": [
+        "brownies",
+        "strawberry shortcake",
+        "m and m cookies"
+      ],
+      "answer": "The website lists strawberry shortcake cookies, M and M cookies and mini brownies. That doesn\u2019t confirm what\u2019s on hand today.",
+      "sources": [
+        "home"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { callOptions } from "./voice/pickup-link.mjs";
 import { handleGather } from "./voice/gather.mjs";
 import { expireRequests } from "./inventory/requests/repository.mjs";
 import { readCards, submitCard } from './inventory/requests/dashboard.mjs'
@@ -65,5 +66,5 @@ export async function route(req,env,ctx){
   }
   const simulated = unsignedDemo && env.SIMULATION_TIME ? Date.parse(env.SIMULATION_TIME) : NaN;
   const businessNow = Number.isFinite(simulated) ? new Date(simulated) : new Date();
-  return handleGather({ db, data, key, ctx, businessNow, endpoint: env.PUBLIC_BASE_URL.replace(/\/$/, "") + u.pathname });
+  return handleGather({ options: callOptions(env, !unsignedDemo, data.get("From")), db, data, key, ctx, businessNow, endpoint: env.PUBLIC_BASE_URL.replace(/\/$/, "") + u.pathname });
 }

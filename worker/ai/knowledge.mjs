@@ -1,0 +1,35 @@
+import handbook from "../business/knowledge.json" with { type: "json" };
+
+const normalize = text => text.toLowerCase().replaceAll("\u2019", "'").replace(/[^a-z0-9']+/g, " ").trim();
+const facts = handbook.facts.map(fact => ({ ...fact, label: "FAQ_" + fact.id }));
+export const knowledgeLabels = facts.map(fact => fact.label);
+export const knowledgePrompt = facts.map(fact => fact.label + ": " + fact.answer).join("\n");
+
+export function lookupKnowledge(label) {
+  return facts.find(fact => fact.label === label)?.answer;
+}
+
+const safety = /\b(allerg\w*|ingredients?|cross contact|cross contamination|gluten|vegan|dairy|nut free|peanut free|kosher|halal|safe to eat)\b/;
+const unknown = /\b(parking|park my car|refrigerat\w*|freez\w*|shelf life|stay fresh|delivery fee|wheelchair|restrooms?)\b/;
+const operations = /\b(hours?|close[sd]?|closing|open|stock|left|available|hold|reserve|balance|transfer|speak to|flavors?|menu)\b/;
+
+export function matchKnowledge(message) {
+  const text = " " + normalize(message) + " ";
+  if (safety.test(text)) return "SAFETY";
+  if (unknown.test(text)) return "UNCONFIRMED";
+  if (/\bplatters?\b/.test(text)) return "FAQ_parties";
+  const matches = facts.flatMap(fact => fact.topics
+    .filter(term => text.includes(" " + normalize(term) + " "))
+    .map(term => ({ label: fact.label, length: term.length })));
+  const best = matches.sort((a, b) => b.length - a.length)[0];
+  if (!best) return null;
+  if (operations.test(text) && !["history","holiday"].includes(best.label.slice(4))) return null;
+  return best.label;
+}
+
+export function knowledgeReply(labels) {
+  return [...new Set(labels)].map(label => {
+    if (label === "SAFETY") return "Several cookies contain nuts. I can't verify ingredients or cross-contact. Please check with the bakery staff before eating any cookies.";
+    return lookupKnowledge(label) ?? "I don't have confirmed information on that. I'd check with the bakery team.";
+  }).join(" ");
+}

@@ -65,7 +65,16 @@ export async function validateTwilioRequest(request, env) {
       }
     }
 
-    return validateRequest(authToken, signature, publicUrl, params);
+    if (validateRequest(authToken, signature, publicUrl, params)) return true;
+
+    // Relay may sign the WSS URL advertised in TwiML instead of the HTTPS upgrade.
+    if (request.method !== "GET" || url.pathname !== "/voice/relay/" ||
+        request.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
+        !publicUrl.startsWith("https://")) return false;
+
+    const valid = validateRequest(authToken, signature, publicUrl.replace(/^https:/, "wss:"), params);
+    if (valid) console.log("Relay validated using the published WSS URL");
+    return valid;
   } catch (error) {
     console.error("Twilio validation error:", error.name);
     return false;

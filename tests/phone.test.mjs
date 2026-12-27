@@ -31,7 +31,7 @@ async function call(text=''){
  return x
 }
 const admin=async(body,ok=true)=>route(new Request('https://example.com/counter',{headers:ok?{'oai-authenticated-user-id':'test','oai-authenticated-user-email':'x',origin:'https://example.com','content-type':'application/json'}:{},method:body?'POST':'GET',body:JSON.stringify(body)}),env)
-assert.match(await call(),/Iverson/);assert.match(await call('Do you have any sugar cookies?'),/how many/);assert.match(await call('2 please'),/Redirect/);assert.equal((await admin(undefined,false)).status,404)
+assert.match(await call(),/hints="[^"]*Snickerdoodles[^"]*Chocolate Chip[^"]*"[^>]*>.*Iverson/);assert.match(await call('Do you have any sugar cookies?'),/how many/);assert.match(await call('2 please'),/Redirect/);assert.equal((await admin(undefined,false)).status,404)
 let [r]=await (await admin()).json();assert.equal(r.requestedQuantity,2);assert.equal((await admin({...r,type:'CONFIRMED'},false)).status,404);await admin({...r,type:'CONFIRMED'});assert.match(await call(),/enough/i)
 assert.match(await call('What time do you close?'),/close/);assert.match(await call('no thanks'),/Hangup/);url='https://example.com/voice/trial';await call();await call('Do you have 2 peanut butter cookies?');db.exec('UPDATE checks SET expires=0');assert.match(await call(),/expired/);console.log('calls and isolation tests passed')
 
@@ -58,6 +58,26 @@ assert.match(demoGreeting, /<Gather[^>]*><Say[^>]*>Hello, this is Iverson Cookie
 const demoAction = demoGreeting.match(/action="([^"]+)"/)[1]
 assert.equal((await trialPost(demoAction, {ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).status, 403)
 assert.match(await (await trialPost(demoAction, {}, {SpeechResult:"How many cookies come in a 20 dollar bag?"})).text(), /28/)
+const linkGreeting = await (await trialPost(startUrl)).text()
+const linkStart = linkGreeting.match(/action="([^"]+)"/)[1]
+const hold = await (await trialPost(linkStart, {}, {SpeechResult:"Do you have 14 double fudge cookies?"})).text()
+const poll = hold.match(/POST">([^<]+)/)[1]
+const card = (await (await admin()).json()).find(c=>c.flavor==="Double Fudge")
+assert.equal((await admin({...card,type:"EXACT",quantity:20})).status,200)
+const offer = await (await trialPost(poll)).text()
+assert.match(offer,/text the website link/)
+const consent = offer.match(/action="([^"]+)"/)[1]
+assert.match(await (await trialPost(consent,{}, {SpeechResult:"yes please"})).text(), /no text was sent/)
+const startResize = (await (await trialPost(startUrl)).text()).match(/action="([^"]+)"/)[1]
+const waitFor12 = await (await trialPost(startResize, {}, {SpeechResult:"Do you have 12 butter crunch cookies?"})).text()
+const confirmButter = async () => {
+  const card = (await (await admin()).json()).find(c=>c.flavor==="Butter Crunch")
+  assert.equal((await admin({...card,type:"EXACT",quantity:35})).status,200)
+}
+await confirmButter()
+const resize = await (await trialPost(waitFor12.match(/POST">([^<]+)/)[1])).text()
+assert.match(resize,/text the website link/)
+assert.doesNotMatch(resize,/payment link|check for 14/)
 const clockConfig = { ...trialConfig, SIMULATION_TIME: "2026-12-20T14:00:00-05:00" }
 const hoursFields = {SpeechResult:"What time do you close?"}
 const clockStep = async () => (await (await trialPost(startUrl)).text()).match(/action="([^"]+)"/)[1]
@@ -154,4 +174,13 @@ await Promise.all(background)
 assert.match(await call(),/doing great/)
 assert.match(await call('goodbye'),/Hangup/)
 mock.restoreAll()
+
+// Replay the misheard request through signed Gather steps and serialized state.
+caller="speech-recovery";
+url=startUrl;
+await call();
+assert.match(await call("Are you guys open today?"),/8 PM/i);
+assert.match(await call("I'd like to check if there are any stickers."),/Did you mean Snickerdoodles/i);
+assert.match(await call("no, I want to see if there are any snicker doodles"),/how many Snickerdoodles/i);
+assert.match(await call("I want to I want some snicker doodles"),/how many Snickerdoodles/i);
 mock.timers.reset();

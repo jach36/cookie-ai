@@ -1,3 +1,4 @@
+import { callOptions } from "./pickup-link.mjs";
 import { CALL_GREETING, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
 import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn } from "./session.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
@@ -59,6 +60,7 @@ export async function handleVoiceEvent(
 // Initialize a new voice session
 function handleSetup(event, session, socket) {
   initializeSession(session, event);
+  session.options = { ...callOptions(session.env, !session.simulator, event.from), transfer: null };
 
   if (session.simulator && event.simulationTime) {
     const time = new Date(event.simulationTime);
@@ -123,6 +125,7 @@ async function handlePrompt(event, session, socket, db) {
         message,
         {
             conversation,
+            callOptions: session.options,
 
             db,
 

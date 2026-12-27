@@ -1,3 +1,4 @@
+import { offerPickup } from "./pickup-link.mjs";
 import {
   findRequest
 } from "../inventory/requests/repository.mjs";
@@ -79,7 +80,9 @@ export function buildInventoryReply(request) {
   ].join(" ");
 }
 
-export function buildConfirmedReply(request, conversation, now) {
+export function buildConfirmedReply(request, conversation, now, options) {
+  const offer = offerPickup(request, conversation, now, options);
+  if (offer) return buildInventoryReply(request) + " " + offer;
   const hasAvailability = request.items.some(({ flavor, quantity }) => {
     const answer = request.response?.[flavor];
     const exact = answer?.confirmation?.exactQuantity;
@@ -146,7 +149,7 @@ export async function waitForInventoryResponse({
     let reply;
 
     if (request?.status === "COMPLETED") {
-      reply = buildConfirmedReply(request, session.conversation, session.simulationTime ?? new Date());
+      reply = buildConfirmedReply(request, session.conversation, session.simulationTime ?? new Date(), session.options);
     } else if (request?.status === "CANCELLED") {
       session.pendingRequestId = null;
       session.state = SESSION_STATES.LISTENING;

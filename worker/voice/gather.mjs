@@ -1,3 +1,4 @@
+import { speechHints } from "../ai/intent/speech.mjs";
 import { CALL_GREETING } from "./messages.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { createConversation } from "../ai/conversation/memory.mjs";
@@ -14,7 +15,7 @@ const goodbye = "Thanks for calling Iverson Cookies. Goodbye!";
 const timeout = "I'm sorry, I couldn't confirm that in time. Please try again later.";
 const maxHops = 10;
 
-export async function handleGather({ db, data, key, ctx, businessNow = new Date(), endpoint }) {
+export async function handleGather({ options, db, data, key, ctx, businessNow = new Date(), endpoint }) {
   const callId = data.get("CallSid");
   if (!callId) return new Response("Missing CallSid", { status: 400 });
 
@@ -42,7 +43,7 @@ export async function handleGather({ db, data, key, ctx, businessNow = new Date(
     if (pause) {
       return xml(say(text) + '<Pause length="' + pause + '"/><Redirect method="POST">' + action + '</Redirect>');
     }
-    return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US">' + say(text) + '</Gather>' + say(goodbye));
+    return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
   }
 
   if (!key) return next(CALL_GREETING);
@@ -57,7 +58,7 @@ export async function handleGather({ db, data, key, ctx, businessNow = new Date(
     }
     delete state.requestId;
     const reply = request.status === "COMPLETED"
-      ? buildConfirmedReply(request, state.conversation, businessNow)
+      ? buildConfirmedReply(request, state.conversation, businessNow, options)
       : timeout;
     state.conversation.lastResponse = reply;
     return next(reply);
@@ -66,6 +67,9 @@ export async function handleGather({ db, data, key, ctx, businessNow = new Date(
   async function respond(turn) {
     state.conversation = turn.conversation;
     delete state.job;
+    if ((turn.transfer || turn.directTransfer) && options?.transfer) {
+      return xml(say(turn.directTransfer ? "I'll try connecting you now." : turn.text) + '<Dial timeout="20"><Number>' + escape(options.transfer) + "</Number></Dial>" + say("Thanks for calling.") + "<Hangup/>");
+    }
     if (turn.end) return finish(turn.text);
     if (turn.requestId) {
       state.requestId = turn.requestId;
@@ -83,12 +87,14 @@ export async function handleGather({ db, data, key, ctx, businessNow = new Date(
   }
 
   const input = data.get("SpeechResult")?.trim().slice(0, 260);
-  if (!input || /^(no thanks|bye|goodbye|hang up|that's all)[.! ]*$/i.test(input)) return finish(goodbye);
+  if (!input || (!state.conversation.offer && /^no thanks[.! ]*$/i.test(input)) || /^(bye|goodbye|hang up|that's all)[.! ]*$/i.test(input)) return finish(goodbye);
 
   // A slow model must not keep the trial webhook open past its five-second deadline.
   const conversation = structuredClone(state.conversation);
-  const turn = runStructuredAgent(input, { db, conversation, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000) })
-    .then(({ response, executed }) => ({
+  const turn = runStructuredAgent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000) })
+    .then(({ response, executed, transfer }) => ({
+      transfer,
+      directTransfer: executed.results.some(item => item.type === "REQUEST_TRANSFER"),
       conversation,
       text: response || "How can I assist you today?",
       requestId: executed.results.find(item => item.requestId)?.requestId,

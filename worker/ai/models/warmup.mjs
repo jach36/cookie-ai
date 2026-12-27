@@ -1,5 +1,5 @@
 import { generateResponse } from "./ollama.mjs";
-import { detectIntent } from "../intent/intent.mjs";
+import { interpretTasks } from "../intent/tasks.mjs";
 
 async function warmup() {
   console.log("Warming up Cookie AI...");
@@ -13,8 +13,8 @@ async function warmup() {
 
     console.log("Warming up intent recognition...");
 
-    await detectIntent(
-      "Do you have any Snickerdoodles left?"
+    await interpretTasks(
+      "Could the bakery support a school benefit?", "http://ollama:11434", "llama3.2:3b"
     );
 
     const duration = performance.now() - start;

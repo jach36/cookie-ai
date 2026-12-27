@@ -5,7 +5,7 @@ import { handleVoiceEvent} from "./handlers.mjs";
 export function handleRelay(
   request,
   db,
-  { simulator = false } = {}
+  { env, simulator = false } = {}
 ) {
   const upgrade = request.headers.get("Upgrade");
 
@@ -25,6 +25,7 @@ export function handleRelay(
   const session = createVoiceSession();
 
   session.simulator = simulator;
+  session.env = env;
 
   console.log("WebSocket connected");
 

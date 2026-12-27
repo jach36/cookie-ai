@@ -24,7 +24,7 @@ export function validateReply(response, category) {
     return false;
   }
 
-  if (/Iverson Cookies|what can I get|what would you like to (?:buy|have)/i.test(text)) return false;
+  if (/\b(?:text|sms|on file|send|payment link)\b|Iverson Cookies|what can I get|what would you like to (?:buy|have)/i.test(text)) return false;
   const limits =
     PERSONALITY.responseLimits[category] ??
     PERSONALITY.responseLimits.CASUAL;

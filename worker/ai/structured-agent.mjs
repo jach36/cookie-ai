@@ -1,3 +1,6 @@
+import { answerOffer } from "../voice/pickup-link.mjs";
+import { repairTurn } from "./conversation/repair.mjs";
+import { knowledgeReply } from "./knowledge.mjs";
 import { interpretTasks } from "./intent/tasks.mjs";
 import { routeIntents } from "./actions/router.mjs";
 import { executeTools } from "./actions/executor.mjs";
@@ -20,6 +23,7 @@ export async function runStructuredAgent(
   {
     conversation = createConversation(),
     db = null,
+    callOptions,
     now = new Date(),
     inventoryNow = now,
     model = "llama3.2:3b",
@@ -28,6 +32,14 @@ export async function runStructuredAgent(
   } = {}
 ) {
   const start = performance.now();
+  const offerAnswer = await answerOffer(conversation, message, callOptions);
+  if (offerAnswer?.response) {
+    const { response, transfer } = offerAnswer;
+    conversation.lastResponse = response;
+    conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
+    return { message, response, transfer, source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
+      executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+  }
   const previousStock = conversation.activeTasks?.filter(item => item.intent === "CHECK_INVENTORY") ?? [];
   const hasArrivalContext =
     conversation.pickup?.awaitingArrivalTime ||
@@ -41,7 +53,10 @@ const smallTalkType = detectSmallTalk(message);
 
 let detected;
 
-if (arrival) {
+if (offerAnswer?.recheck) {
+  conversation.activeTasks = [offerAnswer.recheck];
+  detected = {intents: conversation.activeTasks, source:"CONTEXT"};
+} else if (arrival) {
   detected = {
     intents: [],
     source: "ARRIVAL_CONTEXT"
@@ -58,13 +73,12 @@ if (arrival) {
   };
 
 } else {
-  detected = await interpretTasks(
-    message,
-    baseUrl,
-    model,
-    conversation,
-    signal
-  );
+  try {
+    detected = await interpretTasks(message, baseUrl, model, conversation, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    detected = { intents: [{ intent: "UNKNOWN" }], source: "UNAVAILABLE" };
+  }
 }
 
 if (!arrival) {
@@ -85,6 +99,12 @@ signal?.throwIfAborted();
 
   const routed = routeIntents(detected);
 
+  // The earlier staff answer covered a different package. Request confirmation
+  // for the new quantity even if the cache would satisfy a casual stock check.
+  if (offerAnswer?.recheck) {
+    const action = routed.actions.find(item => item.type === "CHECK_STOCK");
+    if (action) action.forceConfirmation = true;
+  }
   const executed = await executeTools(
     routed,
     now,
@@ -93,7 +113,9 @@ signal?.throwIfAborted();
     inventoryNow
   );
 
-const isGeneralConversation =
+const hasKnowledge = Boolean(detected.knowledge?.length);
+if (hasKnowledge) conversation.smallTalkCount = 0;
+const isGeneralConversation = !hasKnowledge &&
   detected.intents.length === 1 &&
   detected.intents[0].intent === "GENERAL";
 
@@ -106,7 +128,12 @@ const boundaryState = evaluateBoundary(
 let response;
 let responseSource;
 
-if (arrival) {
+if (detected.clarification) {
+  response = detected.clarification;
+  responseSource = "CLARIFICATION";
+  conversation.focus = "CHECK_INVENTORY";
+  if (conversation.pickup) conversation.pickup.awaitingArrivalTime = false;
+} else if (arrival) {
   response = generateArrivalResponse({
     arrival,
     conversation,
@@ -193,6 +220,23 @@ if (arrival) {
       .join(" ");
   }
 }
+
+  const pending = executed.results.find(item => item.requestId);
+  if (pending) conversation.pendingCart = pending.data.items;
+  const needsRepair = response === ASSIST || (executed.results.length === 0 &&
+    routed.clarifications.some(item => item.type === "UNKNOWN_FLAVOR"));
+  if (!hasKnowledge && needsRepair && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
+    response = await repairTurn(message, conversation, { baseUrl, model, signal });
+    responseSource = "REPAIR";
+  } else if (!smallTalkType) {
+    delete conversation.repair;
+  }
+  if (hasKnowledge) {
+    const answer = knowledgeReply(detected.knowledge);
+    const other = response === ASSIST ? "" : response;
+    response = [answer, other].filter(Boolean).join(" ");
+    responseSource = other ? "KNOWLEDGE_AND_TOOLS" : "KNOWLEDGE";
+  }
 
   conversation.history.push({
     customer: message,

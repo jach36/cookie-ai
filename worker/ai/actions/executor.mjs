@@ -66,6 +66,11 @@ export async function executeAction(action, now = new Date(), db = null, callId 
         inventoryNow.getTime()
       );
 
+      if (action.forceConfirmation && db && callId) {
+        availability.results = action.items.map(({ flavor }) => ({ flavor, status: "NEEDS_CONFIRMATION" }));
+        availability.confirmationRequired = availability.results;
+        availability.requiresEmployee = true;
+      }
       let requestId = null;
       if (db && callId && availability.requiresEmployee) {
         const nowMs = inventoryNow.getTime();

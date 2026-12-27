@@ -39,7 +39,7 @@ const worker = {
         url.searchParams.has("test");
 
       return handleRelay(request, env.DB, {
-        simulator: isLocalSimulation
+        env, simulator: isLocalSimulation
       });
     }
 
@@ -57,7 +57,7 @@ const worker = {
     }
 
     return handleRelay(request, env.DB, {
-      simulator: true
+      env, simulator: true
     });
   }
 
