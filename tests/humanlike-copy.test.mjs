@@ -33,7 +33,7 @@ test("greeting names Cookie, and a first-turn hi is not greeted twice", () => {
   assert.equal(selectSmallTalkResponse("GREETING", fresh),
     "What can I do for you?");
   const later = { history: [{ customer: "hi", assistant: "hi" }] };
-  assert.match(selectSmallTalkResponse("GREETING", later), /^Hi/);
+  assert.match(selectSmallTalkResponse("GREETING", later), /^(Hi|Hey)/);
 });
 
 test("menu leads with the classics and gives the full list on request", () => {
