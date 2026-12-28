@@ -73,22 +73,26 @@ export function initializeSession(session, event) {
 
 export async function cleanupVoiceSession(
   session,
-  db
+  db,
+  ctx = session.ctx ?? null
 ) {
   session.state = SESSION_STATES.ENDED;
 
   if (session.capture) session.capture.flags.callerHungUp = true;
   if (session.capture && !session.captureSaved && !session.simulator) {
     session.captureSaved = true;
-    // Fire-and-forget: capture must never delay call teardown.
-    captureConversation(db, {
+    // Register with waitUntil AND await: on websocket close there is
+    // no response keeping the Worker alive, so a bare fire-and-forget
+    // insert is lost when the isolate is terminated. saveConversation
+    // never throws, so awaiting cannot break teardown.
+    await captureConversation(db, {
       id: session.callSid || undefined,
       channel: "voice",
       caller: session.capture.caller,
       startedAt: session.capture.startedAt,
       transcript: session.capture.transcript,
       flags: session.capture.flags,
-    });
+    }, ctx);
   }
 
   cancelActiveTurn(session);

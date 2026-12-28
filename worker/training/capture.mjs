@@ -162,12 +162,17 @@ export async function saveConversation(db, record) {
   }
 }
 
-// Fire-and-forget wrapper: use ctx.waitUntil when available.
+// Register the save with ctx.waitUntil when available so the Worker
+// is not terminated before the D1 insert lands (websocket close has
+// no response keeping the isolate alive). Returns the save promise
+// (resolves true/false, never rejects) so callers can also await it.
+// Save is INSERT OR REPLACE keyed by conversation id, so duplicate
+// cleanup (close + error) is idempotent.
 export function captureConversation(db, input, ctx = null) {
   const record = buildConversationRecord(input);
   const saving = saveConversation(db, record);
   if (ctx?.waitUntil) ctx.waitUntil(saving);
-  return record;
+  return saving;
 }
 
 export async function listConversations(db, filters = {}) {

@@ -5,7 +5,7 @@ import { handleVoiceEvent} from "./handlers.mjs";
 export function handleRelay(
   request,
   db,
-  { env, simulator = false } = {}
+  { env, simulator = false, ctx = null } = {}
 ) {
   const upgrade = request.headers.get("Upgrade");
 
@@ -26,6 +26,7 @@ export function handleRelay(
 
   session.simulator = simulator;
   session.env = env;
+  session.ctx = ctx;
 
   console.log("WebSocket connected");
 
@@ -53,7 +54,7 @@ export function handleRelay(
   });
 
   server.addEventListener("close", async () => {
-    await cleanupVoiceSession(session, db);
+    await cleanupVoiceSession(session, db, ctx);
 
     console.log("Voice session ended");
   });
@@ -61,7 +62,7 @@ export function handleRelay(
   server.addEventListener("error", async () => {
     console.error("WebSocket error");
 
-    await cleanupVoiceSession(session, db);
+    await cleanupVoiceSession(session, db, ctx);
   });
 
   return new Response(null, {
