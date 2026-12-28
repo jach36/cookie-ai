@@ -30,9 +30,17 @@ export function createTextMessage(
   };
 }
 
-export function createEndMessage() {
-  return {
+export function createEndMessage(handoffData) {
+  const message = {
     type: OUTGOING_EVENTS.END
   };
+
+  if (handoffData != null && handoffData !== "") {
+    message.handoffData = typeof handoffData === "string"
+      ? handoffData
+      : JSON.stringify(handoffData);
+  }
+
+  return message;
 }
 

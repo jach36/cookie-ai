@@ -4,6 +4,8 @@ import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { createConversation } from "../ai/conversation/memory.mjs";
 import { cancelRequest, findRequest } from "../inventory/requests/repository.mjs";
 import { buildConfirmedReply } from "./inventory-listener.mjs";
+import { HANDOFF_NO_ANSWER } from "./handoff.mjs";
+import { getBusinessStatus } from "../business/hours.mjs";
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const say = text => text ? '<Say voice="Polly.Joanna">' + escape(text) + '</Say>' : "";
@@ -67,8 +69,15 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
   async function respond(turn) {
     state.conversation = turn.conversation;
     delete state.job;
-    if ((turn.transfer || turn.directTransfer) && options?.transfer) {
-      return xml(say(turn.directTransfer ? "I'll try connecting you now." : turn.text) + '<Dial timeout="20"><Number>' + escape(options.transfer) + "</Number></Dial>" + say("Thanks for calling.") + "<Hangup/>");
+    if ((turn.transfer || turn.directTransfer) && options?.transfer &&
+        getBusinessStatus(businessNow).isOpen) {
+      return xml(say(turn.directTransfer ? "I'll try connecting you now." : turn.text) + '<Dial timeout="25" answerOnBridge="true"><Number>' + escape(options.transfer) + "</Number></Dial>" + say(HANDOFF_NO_ANSWER) + "<Hangup/>");
+    }
+    if (turn.transfer || turn.directTransfer) {
+      const closed = getBusinessStatus(businessNow).isOpen === false;
+      turn = { ...turn, text: closed
+        ? "The bakery is closed right now, so I can't connect you to a person. Our regular hours are Monday through Saturday, 10 AM to 7 PM, and Sunday, noon to 5 PM Eastern."
+        : turn.text.replace("I'll try connecting you now.", "I can't transfer this call right now.") };
     }
     if (turn.end) return finish(turn.text);
     if (turn.requestId) {
