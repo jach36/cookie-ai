@@ -249,7 +249,7 @@ export async function createPaymentLink(env, offer, deps = {}) {
   const response = await fetchImpl(
     new URL("/v2/online-checkout/payment-links", SQUARE_API_BASE), {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(6000),
       headers: {
         Authorization: `Bearer ${env.SQUARE_ACCESS_TOKEN}`,
