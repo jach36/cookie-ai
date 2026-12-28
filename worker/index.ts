@@ -9,6 +9,7 @@ import { handleSquareWebhook } from "./square/webhook.mjs";
 import { handleVoiceHandoff, handleDialResult } from "./voice/handoff.mjs";
 import { handleTraining } from "./training/api.mjs";
 import { handleCompliancePage } from "./compliance-pages.mjs";
+import { staffEmail } from "./auth/staff.mjs";
 
 const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -98,16 +99,31 @@ const worker = {
     });
   }
 
-    if (
+    const isLocalDemo =
       env.LOCAL_DEMO === "true" &&
-      ["localhost", "127.0.0.1"].includes(url.hostname)
-    ) {
+      ["localhost", "127.0.0.1"].includes(url.hostname);
+    if (isLocalDemo) {
       const headers = new Headers(request.headers);
 
       headers.set("oai-authenticated-user-id", "local-developer");
       headers.set("oai-authenticated-user-email", "demo@example.com");
 
       request = new Request(request, { headers });
+    }
+
+    // Counter page: same staff guard as /counter and /training
+    // (allowlisted oai identity or verified Cloudflare Access JWT).
+    // Access-authenticated staff get oai headers injected so the
+    // existing page renders the counter instead of a sign-in prompt.
+    if (url.pathname === "/" && !isLocalDemo) {
+      const email = await staffEmail(request, env);
+      if (!email) return new Response("Unavailable", { status: 404 });
+      if (!request.headers.has("oai-authenticated-user-id")) {
+        const headers = new Headers(request.headers);
+        headers.set("oai-authenticated-user-id", `access:${email}`);
+        headers.set("oai-authenticated-user-email", email);
+        request = new Request(request, { headers });
+      }
     }
     if (/^\/(counter$|practice$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env, ctx);
     let binding = ctx.props?.CONNECTORS;

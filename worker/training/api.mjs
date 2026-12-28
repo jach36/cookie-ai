@@ -1,18 +1,13 @@
 // Training-loop review API + page. Same auth guard as the counter:
-// OpenAI Sites headers matching OWNER_EMAIL. Unauthenticated requests
+// allowlisted staff via OpenAI Sites headers or verified Cloudflare
+// Access JWT (see worker/auth/staff.mjs). Unauthenticated requests
 // get 404 (same as /counter) so the surface isn't advertised.
 import {
   listConversations, getConversation, labelConversation, exportTestCases,
 } from "./capture.mjs";
+import { isStaff } from "../auth/staff.mjs";
 
-export function isStaff(request, env) {
-  return Boolean(
-    env?.OWNER_EMAIL &&
-    request.headers.get("oai-authenticated-user-email")?.toLowerCase() ===
-      env.OWNER_EMAIL.toLowerCase() &&
-    request.headers.has("oai-authenticated-user-id")
-  );
-}
+export { isStaff };
 
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -92,7 +87,7 @@ export async function handleTraining(request, env, db) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path !== "/training" && !path.startsWith("/api/conversations")) return null;
-  if (!isStaff(request, env)) return new Response("Unavailable", { status: 404 });
+  if (!(await isStaff(request, env))) return new Response("Unavailable", { status: 404 });
 
   if (path === "/training") {
     if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
