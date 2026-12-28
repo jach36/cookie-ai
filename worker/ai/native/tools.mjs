@@ -2,7 +2,13 @@ import { z } from "zod";
 import { MENU, PRICING } from "../../business/menu.mjs";
 import { validateFlavor, validateDollarAmount } from "../../business/validation.mjs";
 import { executeAction } from "../actions/executor.mjs";
-import { generateConversationResponse } from "../conversation/response.mjs";
+import {
+  generateConversationResponse,
+  formatMenuAnswer,
+  HOLD_LINE,
+  ERROR_LINE,
+} from "../conversation/response.mjs";
+import { flavorNoun } from "../conversation/phrases.mjs";
 import { enqueueRequest } from "../../inventory/requests/repository.mjs";
 
 const flavor = z.string().trim().min(1).max(80).transform(validateFlavor).refine(Boolean);
@@ -87,17 +93,17 @@ export async function readTool({ name, args }, { now, db }) {
     checkInventory: { type: "CHECK_STOCK", items: [args] },
   };
   if (name === "checkInventory" && !args.quantity) {
-    return { fact: "About how many " + args.flavor + " were you looking for?", missing: args.flavor };
+    return { fact: "About how many " + flavorNoun(args.flavor) + " were you looking for?", missing: args.flavor };
   }
   // Never pass a call ID to a read. Only the separate confirmation tool may write.
   const result = await executeAction(actions[name], now, db, null);
-  if (result.type === "GET_MENU") return { fact: "The menu includes " + new Intl.ListFormat("en").format(result.data) + "." };
+  if (result.type === "GET_MENU") return { fact: formatMenuAnswer(result.data) };
   if (result.type === "EXPLAIN_PREPAYMENT") return { fact: result.data.requiresPrepayment
-    ? "A hold requires advance payment through the owner. Please don’t share card details here."
-    : "Please contact the bakery to arrange a hold." };
+    ? HOLD_LINE
+    : "I can't hold them myself — the shop can sort that out with you directly." };
   if (result.data?.requiresEmployee) return { pending: args, fact: "I need a fresh count for " + args.flavor + "." };
   const fact = generateConversationResponse({ results: [result], clarifications: [] });
-  return { fact: fact || "I couldn't verify that.", success: result.success };
+  return { fact: fact || ERROR_LINE, success: result.success };
 }
 
 export async function requestStaff(context, pending) {

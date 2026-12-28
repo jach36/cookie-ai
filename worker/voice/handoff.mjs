@@ -1,12 +1,60 @@
 import { validateTwilioRequest } from "./signature.mjs";
+import { getBusinessStatus } from "../business/hours.mjs";
 
 const phone = /^\+[1-9]\d{7,14}$/;
 
 export const HANDOFF_NO_ANSWER =
-  "I'm sorry, no one is available to take your call right now. " +
-  "Our regular hours are Monday through Saturday, 10 AM to 7 PM, " +
-  "and Sunday, noon to 5 PM Eastern. Please try again during " +
-  "those hours. Thanks for calling Iverson Cookies.";
+  "Sorry, nobody picked up. Try us again in a bit.";
+
+const HOUR_WORDS = [
+  "midnight", "one", "two", "three", "four", "five", "six", "seven",
+  "eight", "nine", "ten", "eleven", "noon",
+];
+
+function hourWord(hour) {
+  if (hour === 12) return "noon";
+  if (hour === 0) return "midnight";
+  return HOUR_WORDS[hour % 12];
+}
+
+// Short no-answer line with today's actual closing/opening time, so
+// it never recites the whole schedule or states a wrong time.
+export function handoffNoAnswer(now = new Date()) {
+  const status = getBusinessStatus(now);
+  if (status.isOpen && status.closingHour != null) {
+    const when = status.closingHour >= 18 ? "tonight" : "today";
+    return "Sorry, nobody picked up. We're open till " +
+      `${hourWord(status.closingHour)} ${when} — ` +
+      "try us again in a bit.";
+  }
+  if (status.beforeOpening && status.openingHour != null) {
+    return "Sorry, nobody picked up. We open at " +
+      `${hourWord(status.openingHour)} today — ` +
+      "try us again then.";
+  }
+  if (status.afterClosing) {
+    return "Sorry, nobody picked up. We're closed for today — " +
+      "try us again tomorrow.";
+  }
+  return HANDOFF_NO_ANSWER;
+}
+
+// The no-answer <Say> should sound like Cookie, not a different
+// default voice. Amazon/Google relay voices map onto the matching
+// TwiML Say voice format; an ElevenLabs voice id cannot be used by
+// <Say>, so fall back to the closest Polly neural voice.
+export function handoffSayVoice(env = {}) {
+  const provider = env.VOICE_TTS_PROVIDER?.trim();
+  const voice = env.VOICE_ID?.trim();
+  const usable = voice && /^[\w.-]+$/.test(voice) ? voice : null;
+  if (provider === "Amazon" && usable) {
+    return usable.startsWith("Polly.") ? usable : `Polly.${usable}`;
+  }
+  if (provider === "Google" && usable) {
+    return usable.startsWith("Google.") ? usable : `Google.${usable}`;
+  }
+  return "Polly.Matthew-Neural";
+}
 
 function escapeXml(value) {
   return String(value)
@@ -44,15 +92,15 @@ export function parseHandoffData(raw) {
 // A live-agent handoff dials the business number (which rings both
 // employees; first pickup wins). Any other session end just hangs up.
 // No callerId is set, so employees see the customer's number.
-export function buildHandoffTwiml(env, handoffData) {
+export function buildHandoffTwiml(env, handoffData, now = new Date()) {
   const agent = env?.AGENT_PHONE_NUMBER?.trim();
   if (handoffData?.reason === "live_agent" && phone.test(agent ?? "")) {
     return twiml(
       '<Dial timeout="25" answerOnBridge="true"><Number>' +
         escapeXml(agent) +
         "</Number></Dial>" +
-        '<Say voice="Polly.Joanna">' +
-        escapeXml(HANDOFF_NO_ANSWER) +
+        `<Say voice="${escapeXml(handoffSayVoice(env))}">` +
+        escapeXml(handoffNoAnswer(now)) +
         "</Say><Hangup/>"
     );
   }
@@ -75,5 +123,5 @@ export async function handleVoiceHandoff(request, env, deps = {}) {
   }
 
   const form = new URLSearchParams(await request.text());
-  return buildHandoffTwiml(env, parseHandoffData(form.get("HandoffData")));
+  return buildHandoffTwiml(env, parseHandoffData(form.get("HandoffData")), deps.now ?? new Date());
 }

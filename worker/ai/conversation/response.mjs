@@ -1,9 +1,10 @@
-import { ASSIST } from "./recovery.mjs";
+import { nextAssist } from "./recovery.mjs";
 import {
   PHRASES,
   selectPhrase,
   formatPhrase,
   formatGroupedTime,
+  flavorNoun,
 } from "./phrases.mjs";
 
 import {
@@ -12,38 +13,94 @@ import {
   formatFlavor,
 } from "./grouping.mjs";
 
-function formatHour(hour) {
+export const HOLD_LINE =
+  "I can't hold them myself, but if you prepay online I can text you " +
+  "the link — no card details over the phone.";
+
+export const ERROR_LINE =
+  "Sorry, I don't have that one — want me to connect you to the shop?";
+
+// Reading all eleven flavors at a caller is a wall of words. Lead with
+// the classics and let them ask for the rest.
+export const MENU_CHUNK =
+  "We've got the classics — Snickerdoodles, chocolate chip, oatmeal " +
+  "raisin, peanut butter, butter crunch — plus a few pecan and walnut " +
+  "ones. Want the full list, or is there a flavor you're after?";
+
+export function formatMenuAnswer(flavors, { full = false } = {}) {
+  if (!flavors?.length) return ERROR_LINE;
+  if (!full && flavors.length > 6) return MENU_CHUNK;
+  return "Sure — we've got " +
+    new Intl.ListFormat("en").format(flavors) + ".";
+}
+
+// Join the parts of a multi-intent answer with a connective instead of
+// stacking bare sentences: "...till 7 tonight. And which flavor...?"
+export function joinResponses(parts) {
+  const responses = parts.filter(Boolean);
+  if (responses.length <= 1) return responses.join(" ");
+
+  return responses.map((part, index) => {
+    if (index === 0 || /^Thanks for calling/.test(part)) return part;
+    // Interjections already carry their own transition.
+    if (/^(?:Yep|Sure|No problem|Got it|Sorry|I've|Let me)\b/.test(part)) return part;
+    const isLast = index === responses.length - 1 ||
+      /^Thanks for calling/.test(responses[index + 1]);
+    const connective = isLast && part.includes("?") ? "And " : "Also, ";
+    const lowered = /^I(?:\b|')/.test(part)
+      ? part
+      : part.charAt(0).toLowerCase() + part.slice(1);
+    return connective + lowered;
+  }).join(" ");
+}
+
+const HOUR_WORDS = [
+  "midnight", "one", "two", "three", "four", "five", "six", "seven",
+  "eight", "nine", "ten", "eleven", "noon",
+];
+
+function hourWord(hour) {
   if (hour === 12) return "noon";
   if (hour === 0) return "midnight";
+  return HOUR_WORDS[hour % 12] ?? String(hour);
+}
 
-  const period = hour >= 12 ? "PM" : "AM";
-
-  return `${hour % 12 || 12} ${period}`;
+function hourDigit(hour) {
+  return String(hour % 12 || 12);
 }
 
 function generateScheduledHoursResponse(data) {
+  // "Tomorrow we're open ten to seven" / "Saturday we're open ten to
+  // seven." Keep the full date label only for past days, where the
+  // weekday alone would be ambiguous.
+  const label = data.isPast
+    ? data.label
+    : /^Tomorrow\b/.test(data.label ?? "")
+      ? "Tomorrow"
+      : data.day ?? data.label;
+
   if (data.status === "HOLIDAY_UNCONFIRMED") {
     return data.holiday
-      ? `Our ${data.holiday} hours haven't been confirmed yet.`
-      : "Our holiday hours haven't been confirmed yet.";
+      ? `I don't have our ${data.holiday} hours confirmed yet.`
+      : "I don't have our holiday hours confirmed yet.";
   }
 
   if (data.status === "CLOSED") {
     return data.holiday
-      ? `${data.label}, we're closed for ${data.holiday}.`
-      : `${data.label}, we're closed.`;
+      ? `${label}, we're closed for ${data.holiday}.`
+      : `${label}, we're closed.`;
   }
 
-  const opening = formatHour(data.openingHour);
-  const closing = formatHour(data.closingHour);
+  const opening = hourWord(data.openingHour);
+  const closing = hourWord(data.closingHour);
   const verb = data.isPast ? "were" : "are";
 
-  return `${data.label}, our hours ${verb} ${opening} to ${closing} Eastern.`;
+  return `${label} we${verb === "were" ? " were" : "'re"} open ${opening} to ${closing}.`;
 }
 
 function generateHoursResponse(data) {
   if (data.status === "REGULAR_HOURS") {
-    return "Regular hours are 10 AM to 7 PM Monday through Saturday, and noon to 5 PM Sunday, Eastern.";
+    return "We're open ten to seven Monday through Saturday, and noon to five on Sunday.";
   }
 
   if (data.status === "WEEKEND") {
@@ -61,70 +118,87 @@ function generateHoursResponse(data) {
 
   if (data.status === "HOLIDAY_UNCONFIRMED") {
     return data.holiday
-      ? `Our ${data.holiday} hours haven't been confirmed yet.`
-      : "Our holiday hours haven't been confirmed yet.";
+      ? `I don't have our ${data.holiday} hours confirmed yet.`
+      : "I don't have our holiday hours confirmed yet.";
   }
 
   if (data.status === "CLOSED" && data.holiday && data.openingHour == null) {
     return `We're closed today for ${data.holiday}.`;
   }
 
-  const opening = formatHour(data.openingHour);
-  const closing = formatHour(data.closingHour);
+  const opening = hourWord(data.openingHour);
+  const closing = hourWord(data.closingHour);
+  const closingDigit = hourDigit(data.closingHour);
+  const tonight = data.closingHour >= 18 ? "tonight" : "today";
 
   switch (data.status) {
     case "OPENING_SOON":
         return `We open at ${opening} today, and close at ${closing}.`;
 
     case "OPEN":
-        return `We're open right now. We opened at ${opening} today and close at ${closing}.`;
+        return `Yep, we're open till ${closingDigit} ${tonight}.`;
 
     case "CLOSING_SOON":
-        return `We're still open, but we close at ${closing} today. I'd head over soon if you're coming!`;
+        return `Yep, we're still open, but we close at ${closingDigit} ${tonight} — I'd head over soon if you're coming.`;
 
     case "CLOSED": {
         if (data.beforeOpening) {
-          return `We're not open yet. We open at ${opening} today and close at ${closing}.`;
+          return `We're not open yet — we open at ${opening} today and close at ${closing}.`;
         }
 
         const tomorrow =
           data.nextDay?.status === "SCHEDULED"
-            ? ` We open again tomorrow at ${formatHour(data.nextDay.openingHour)}.`
+            ? ` We open again tomorrow at ${hourWord(data.nextDay.openingHour)}.`
             : "";
 
-        return `We're closed for today. Today's hours were ${opening} to ${closing}.${tomorrow}`;
+        return `We're closed for today — we were open ${opening} to ${closing}.${tomorrow}`;
     }
 
     default:
-        return "I'm having trouble checking the hours right now.";
+        return ERROR_LINE;
   }
 }
 
-function generateClarificationResponse(clarification) {
+function clarificationPhrase(phrases, conversation, values) {
+  const phrase = selectPhrase(
+    phrases,
+    conversation?.lastClarification ?? ""
+  );
+  const formatted = formatPhrase(phrase, values);
+  if (conversation) conversation.lastClarification = phrase;
+  return formatted;
+}
+
+function generateClarificationResponse(clarification, conversation) {
   const { type, flavor } = clarification;
 
   switch (type) {
     case "ASK_FLAVOR":
-      return "Sure! Which flavor were you looking for?";
+      return clarificationPhrase(
+        PHRASES.clarification.flavor, conversation);
 
     case "ASK_QUANTITY":
-      return `About how many ${flavor} were you looking for?`;
+      return clarificationPhrase(
+        PHRASES.clarification.quantityFlavor,
+        conversation,
+        { flavor: flavorNoun(flavor) });
 
     case "UNKNOWN_FLAVOR":
-      return "I don't recognize that flavor. Would you like me to read the menu?";
+      return clarificationPhrase(
+        PHRASES.clarification.unknownFlavor, conversation);
 
     case "INVALID_QUANTITY":
-      return "Could you tell me roughly how many cookies you'd like?";
+      return "About how many cookies were you thinking?";
 
     case "INVALID_PACKAGE_PRICE":
       return "Regular cookies come in five-dollar steps, from five to fifty dollars. What size did you have in mind?";
 
     case "CLARIFY_QUANTITY_OR_PRICE":
-      return "Would you like me to check by the number of cookies or by the dollar amount?";
+      return "Want me to check by the number of cookies, or by the dollar amount?";
 
     case "CLARIFY_REQUEST":
     default:
-      return ASSIST;
+      return nextAssist(conversation);
   }
 }
 
@@ -132,25 +206,25 @@ function generatePricingResponse(data) {
   if (data.pricing) {
     const { priceIncrement, cookiesPerIncrement } = data.pricing;
 
-    return `You can get ${cookiesPerIncrement} regular cookies for $${priceIncrement}. Specialty flavors may cost a little more.`;
+    return `${cookiesPerIncrement} regular cookies run $${priceIncrement}. Specialty flavors may cost a little more.`;
   }
 
   const { price, quantity, requestedQuantity } = data;
 
   if (requestedQuantity && requestedQuantity !== quantity) {
-    return `The smallest package that covers that would be ${quantity} cookies for $${price}.`;
+    return `The smallest pack that covers that is ${quantity} cookies for $${price}.`;
   }
 
-  return `For $${price}, you get ${quantity} regular cookies!`;
+  return `$${price} gets you ${quantity} regular cookies.`;
 }
 
-function generateInventoryResponse(result, previousStock) {
+function generateInventoryResponse(result, previousStock, conversation) {
   if (!result.success) {
     if (result.data?.status) {
       return generateHoursResponse(result.data);
     }
 
-    return "I'm having trouble checking inventory right now.";
+    return ERROR_LINE;
   }
 
   const {
@@ -174,8 +248,10 @@ function generateInventoryResponse(result, previousStock) {
 
   for (const group of groups) {
     const phrase = selectPhrase(
-      PHRASES.inventory.available
+      PHRASES.inventory.available,
+      conversation ? conversation.lastPhrase ?? "" : undefined
     );
+    if (conversation) conversation.lastPhrase = phrase;
 
     responses.push(
       formatPhrase(phrase, {
@@ -196,8 +272,10 @@ function generateInventoryResponse(result, previousStock) {
     });
 
     const phrase = selectPhrase(
-      PHRASES.inventory.soldOut
+      PHRASES.inventory.soldOut,
+      conversation ? conversation.lastPhrase ?? "" : undefined
     );
+    if (conversation) conversation.lastPhrase = phrase;
 
     responses.push(
       formatPhrase(phrase, {
@@ -215,18 +293,18 @@ function generateInventoryResponse(result, previousStock) {
       before.quantity && after.quantity && before.quantity !== after.quantity &&
       before.flavor === after.flavor;
     if (!result.requestId) {
-      responses.push("I'd need to double-check with the bakery.");
+      responses.push("I'd need to double-check that with the shop.");
     } else if (changed) {
       responses.push(`Got it, ${after.quantity} instead. Let me check.`);
     } else {
-      responses.push("Let me check with the bakery. One moment, please.");
+      responses.push("Let me check with the shop — one moment.");
     }
   }
 
   if (closingSoon) {
     if (minutesUntilClosing === 1) {
       responses.push(
-        "Just a heads-up, the bakery closes in a minute."
+        "Just a heads-up, we close in a minute."
       );
     } else {
       const phrase = selectPhrase(PHRASES.closingSoon);
@@ -242,38 +320,50 @@ function generateInventoryResponse(result, previousStock) {
   return responses.join(" ");
 }
 
-export function generateConversationResponse(executed, previousStock = []) {
+// The optional conversation carries avoid-last state for clarification
+// and recovery lines, plus the full-menu offer. Callers that do not
+// pass it get the deterministic first variant of each.
+export function generateConversationResponse(
+  executed,
+  previousStock = [],
+  conversation = null
+) {
   const responses = [];
 
   for (const result of executed.results) {
     switch (result.type) {
-      case "GET_MENU":
-        responses.push(result.success && result.data?.length
-          ? "The menu includes " + new Intl.ListFormat("en").format(result.data) + "."
-          : "I couldn't pull up the menu.");
+      case "GET_MENU": {
+        const answer = result.success
+          ? formatMenuAnswer(result.data)
+          : ERROR_LINE;
+        if (conversation && answer === MENU_CHUNK) {
+          conversation.awaitingFullMenu = true;
+        }
+        responses.push(answer);
         break;
+      }
       case "EXPLAIN_PREPAYMENT":
         responses.push(result.data?.requiresPrepayment
-          ? "The owner can hold them with advance payment by phone. Please don't give me your card details."
-          : "Please contact the bakery to arrange a hold.");
+          ? HOLD_LINE
+          : "I can't hold them myself — the shop can sort that out with you directly.");
         break;
       case "REQUEST_TRANSFER":
-        responses.push("I can't transfer this call right now.");
+        responses.push("I can't transfer you from this line right now.");
         break;
       case "VERIFY_CUSTOMER":
-        responses.push("I can't verify a balance here. Please check with the bakery.");
+        responses.push("I can't check a balance from here — want me to connect you to the shop?");
         break;
       case "GENERAL_CONVERSATION":
-        responses.push(ASSIST);
+        responses.push(nextAssist(conversation));
         break;
       case "END_CALL":
         break;
       default:
-        responses.push("I couldn't complete that part of your request.");
+        responses.push(ERROR_LINE);
         break;
       case "CHECK_STOCK":
         responses.push(
-            generateInventoryResponse(result, previousStock)
+            generateInventoryResponse(result, previousStock, conversation)
         );
         break;
       case "GET_HOURS":
@@ -291,12 +381,10 @@ export function generateConversationResponse(executed, previousStock = []) {
           result.data?.reason === "SPECIALTY_PRICING_UNCONFIRMED"
         ) {
           responses.push(
-            "I'll need to confirm the price for that specialty flavor."
+            "I don't have that specialty price handy — want me to connect you to the shop?"
           );
         } else {
-          responses.push(
-            "I couldn't confirm a price for that package."
-          );
+          responses.push(ERROR_LINE);
         }
         break;
     }
@@ -307,15 +395,16 @@ export function generateConversationResponse(executed, previousStock = []) {
   if (clarifications.length && executed.inventoryRequests?.length &&
       !executed.results.some(r=>r.type==="CHECK_STOCK")) {
     const ready = executed.inventoryRequests.map(i=>[i.quantity, i.flavor].filter(Boolean).join(" "));
-    responses.push("I have " + new Intl.ListFormat("en").format(ready) + " on your list to check.");
+    responses.push("I've got " + new Intl.ListFormat("en").format(ready) + " on your list to check.");
   }
   const counts = clarifications.filter(c=>c.type==="ASK_QUANTITY");
   for (const item of clarifications) {
     const question = item.type==="ASK_QUANTITY" && counts.length>1
-      ? "About how many of each were you looking for?"
-      : generateClarificationResponse(item);
+      ? clarificationPhrase(
+          PHRASES.clarification.multipleQuantities, conversation)
+      : generateClarificationResponse(item, conversation);
     if (!responses.includes(question)) responses.push(question);
   }
   if (executed.results.some(r=>r.type==="END_CALL")) responses.push("Thanks for calling. Goodbye!");
-  return responses.join(" ") || null;
+  return joinResponses(responses) || null;
 }

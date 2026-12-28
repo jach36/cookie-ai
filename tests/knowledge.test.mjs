@@ -19,7 +19,7 @@ test("published topics match with punctuation and have sources", () => {
 test("answers store questions alongside operations", async () => {
   const {response} = await ask("Where are you located and what time do you close?");
   assert.match(response, /3813 Branch Avenue/);
-  assert.match(response, /7 PM/);
+  assert.match(response, /open till 7 tonight/);
   assert.match((await ask("Where are you inside the mall?")).response, /Chipotle/);
   assert.match((await ask("Do you offer party platters?")).response, /platters/);
 });
@@ -48,14 +48,14 @@ test("model can select a known fact for an unfamiliar paraphrase", async t => {
 
 test("pickup and shipping answers match the published Square menus", async () => {
   const shipping = (await ask("Do you ship?")).response;
-  assert.match(shipping, /continental United States/);
-  assert.match(shipping, /one to two business days/);
+  assert.match(shipping, /continental US/);
+  assert.match(shipping, /baked to order, out in a day or two/);
   assert.doesNotMatch(shipping, /every state/);
   assert.match((await ask("How much is shipping?")).response, /ZIP code/);
   const platters = (await ask("Do you offer party platters?")).response;
-  assert.match(platters, /60 or 120/);
-  assert.match(platters, /\$35 for 60/);
-  assert.match(platters, /shipped for \$50/);
+  assert.match(platters, /60 cookies for \$35/);
+  assert.match(platters, /120 for \$65/);
+  assert.match(platters, /ship them too — \$50 for 60 or \$80 for 120/);
   assert.match((await ask("Tell me about the monthly box")).response, /\$48 for three months/);
   assert.match((await ask("How soon can I pick up?")).response, /three hours ahead/);
 });

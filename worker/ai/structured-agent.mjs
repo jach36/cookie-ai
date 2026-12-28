@@ -5,9 +5,9 @@ import { knowledgeReply } from "./knowledge.mjs";
 import { interpretTasks } from "./intent/tasks.mjs";
 import { routeIntents } from "./actions/router.mjs";
 import { executeTools } from "./actions/executor.mjs";
-import {generateConversationResponse} from "./conversation/response.mjs";
+import {generateConversationResponse, formatMenuAnswer} from "./conversation/response.mjs";
 import {createConversation} from "./conversation/memory.mjs";
-import {ASSIST} from "./conversation/recovery.mjs";
+import {nextAssist, isAssist} from "./conversation/recovery.mjs";
 import {detectSmallTalk} from "./conversation/small-talk.mjs";
 import {generateReply} from "./conversation/generate-reply.mjs";
 import {generatePickupResponse, generateArrivalResponse} from "./conversation/pickup-response.mjs";
@@ -48,6 +48,16 @@ export async function runStructuredAgent(
     conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
     return { message, response, transfer, source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
       executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+  }
+  if (conversation.awaitingFullMenu) {
+    delete conversation.awaitingFullMenu;
+    if (/^(?:yes|yeah|yep|sure|please|go ahead|full list|the full list|all of them|the rest|rest)\b/i.test(message.trim()) || /\bfull list\b/i.test(message)) {
+      const response = formatMenuAnswer(MENU, { full: true });
+      conversation.lastResponse = response;
+      conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
+      return { message, response, source: "CONTEXT", responseSource: "MENU", boundaryState: "NORMAL",
+        executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+    }
   }
   // Deterministic Square catalog answers: no model call, no live fetch.
   // With no snapshot yet, kick off the first sync in the background and
@@ -208,7 +218,7 @@ if (detected.clarification) {
 
 } else {
   response =
-    generateConversationResponse(executed, previousStock) || ASSIST;
+    generateConversationResponse(executed, previousStock, conversation) || nextAssist(conversation);
 
   responseSource = "BUSINESS_LOGIC";
 
@@ -258,17 +268,20 @@ if (detected.clarification) {
 
   const pending = executed.results.find(item => item.requestId);
   if (pending) conversation.pendingCart = pending.data.items;
-  const needsRepair = response === ASSIST || (executed.results.length === 0 &&
+  const needsRepair = isAssist(response) || (executed.results.length === 0 &&
     routed.clarifications.some(item => item.type === "UNKNOWN_FLAVOR"));
-  if (!hasKnowledge && needsRepair && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
-    response = await repairTurn(message, conversation, { ai, signal });
+  // Classifier failed/timed out (UNAVAILABLE): skip the repair model call so
+  // the caller hears the deterministic fallback right away.
+  const classifierFailed = detected.source === "UNAVAILABLE";
+  if (!hasKnowledge && needsRepair && !classifierFailed && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
+    response = await repairTurn(message, conversation, { ai, signal, classifierFailed });
     responseSource = "REPAIR";
   } else if (!smallTalkType) {
     delete conversation.repair;
   }
   if (hasKnowledge) {
     const answer = knowledgeReply(detected.knowledge);
-    const other = response === ASSIST ? "" : response;
+    const other = isAssist(response) ? "" : response;
     response = [answer, other].filter(Boolean).join(" ");
     responseSource = other ? "KNOWLEDGE_AND_TOOLS" : "KNOWLEDGE";
   }

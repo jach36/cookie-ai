@@ -1,6 +1,12 @@
 import { createProvider } from "../providers/provider.mjs";
 
 export async function repairTurn(message, conversation, options) {
+  // Classifier already failed/timed out: don't stack a second model call
+  // (and more dead air) on top. Return a plain prompt without counting
+  // this as a repair attempt.
+  if (options?.classifierFailed) {
+    return "I missed part of that. Could you say it another way?";
+  }
   const attempts = (conversation.repair?.attempts ?? 0) + 1;
   conversation.repair = { attempts, original: conversation.repair?.original ?? message };
   if (attempts >= 3) {

@@ -81,26 +81,35 @@ export function evaluateBoundary(
 
 const BOUNDARY_RESPONSES = {
   REDIRECT: [
-    "Is there anything I can help you with today?",
-    "Was there something about the bakery I could help you with?",
-    "I'm happy to help with any questions about Iverson Cookies."
+    "Is there anything I can check for you?",
+    "Was there something about the shop I could help with?",
+    "I'm happy to help with cookie questions."
   ],
 
   WARNING: [
-    "I'm here to help with bakery questions. If there's nothing else I can assist you with, I'll need to end the call shortly."
+    "I'm mostly good for cookie questions — anything I can check for you before we wrap up?"
   ],
 
   END: [
-    "Thanks for calling Iverson Cookies. Have a wonderful day!",
-    "I appreciate you calling. Enjoy the rest of your day!"
+    "Thanks for calling Iverson Cookies. Have a good one.",
+    "I appreciate you calling. Enjoy the rest of your day."
   ]
 };
 
-export function getBoundaryResponse(state) {
+export function getBoundaryResponse(state, conversation) {
   const responses = BOUNDARY_RESPONSES[state];
 
   if (!responses?.length) {
     return null;
+  }
+
+  // Avoid repeating the last boundary line when the caller state is
+  // available; otherwise keep the original random pick.
+  if (conversation) {
+    const lastIndex = responses.indexOf(conversation.lastBoundaryResponse);
+    const selected = responses[(lastIndex + 1) % responses.length];
+    conversation.lastBoundaryResponse = selected;
+    return selected;
   }
 
   const index = Math.floor(
@@ -109,4 +118,3 @@ export function getBoundaryResponse(state) {
 
   return responses[index];
 }
-

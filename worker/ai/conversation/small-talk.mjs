@@ -10,34 +10,34 @@ export const SMALL_TALK_TYPES = Object.freeze({
 
 const RESPONSES = {
     GREETING: [
-    "Hi there! How can I help you today?",
-    "Hi! What can I do for you?",
-    "Hey there! What can I help you with?",
+    "Hi there. What can I do for you?",
+    "Hi. What can I do for you?",
+    "Hey there. What can I help you with?",
     ],
 
     HOW_ARE_YOU: [
-    "I'm good, thanks for asking!",
+    "I'm good, thanks for asking.",
     "Doing well, thanks for asking. How about you?",
-    "Pretty good, thanks for asking!",
+    "Pretty good, thanks for asking.",
     ],
 
     THANK_YOU: [
-        "Of course!",
-        "You're very welcome!",
-        "Anytime!",
-        "Happy to help!",
+        "Of course.",
+        "You're very welcome.",
+        "Anytime.",
+        "Happy to help.",
     ],
 
     COMPLIMENT: [
-        "Aww, thank you!",
-        "That's so sweet of you to say!",
-        "I appreciate that, thank you!",
+        "Aw, thank you.",
+        "That's so sweet of you to say.",
+        "I appreciate that, thank you.",
     ],
 
     POSITIVE_REPLY: [
-        "That's good to hear!",
-        "I'm glad to hear that!",
-        "That's wonderful!",
+        "That's good to hear.",
+        "I'm glad to hear that.",
+        "That's wonderful.",
     ],
 
     NEGATIVE_REPLY: [
@@ -48,8 +48,16 @@ const RESPONSES = {
 
 export function selectSmallTalkResponse(
   type,
-  conversation
+  conversation = {}
 ) {
+  // The call greeting already said hello and asked what Cookie can
+  // do, so a first-turn "hi" should not get a second full greeting.
+  // An empty history means this is the first turn of the call.
+  if (type === "GREETING" && !conversation.history?.length) {
+    conversation.lastSmallTalkResponse = "What can I do for you?";
+    return conversation.lastSmallTalkResponse;
+  }
+
   const responses = RESPONSES[type];
 
   if (!responses?.length) {

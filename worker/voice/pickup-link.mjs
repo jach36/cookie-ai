@@ -51,7 +51,7 @@ export function offerPickup(request, conversation, now, options) {
     if (items.length === 1 && price.success && price.quantity > qty && !item.needsExactCount &&
         answer?.status === "SUFFICIENT" && request.items[0].flavor === item.flavor && request.items[0].quantity === qty &&
         (options.mode === "demo" || hasVariation(options, item.flavor, price.quantity))) {
-      const question = `The smallest pickup pack that covers ${qty} is ${price.quantity} for $${price.price}. Should I check for ${price.quantity} ${item.flavor}?`;
+      const question = `The smallest pickup pack that covers ${qty} is ${price.quantity} for $${price.price}. Should I check for ${price.quantity} ${item.flavor === "Snickerdoodles" ? item.flavor : item.flavor + " cookies"}?`;
       conversation.offer = {kind:"resize", question, flavor:item.flavor, quantity:price.quantity};
       return question;
     }
@@ -144,7 +144,7 @@ export async function answerOffer(conversation, message, options) {
   delete conversation.offer;
   if (no.test(text)) return { response: offer.kind === "pickup" ? "No problem. I won't text you." : "Okay, I won't transfer you." };
   if (!yes.test(text)) return null;
-  if (offer.kind === "agent") return { transfer: true, response: options?.transfer ? "I'll try connecting you now." : "I can't connect a live agent on this line yet. The bakery number is 301-899-2711." };
+  if (offer.kind === "agent") return { transfer: true, response: options?.transfer ? "Sure thing — connecting you to the shop now, one moment." : "I can't connect you from this line yet. Our number's 301, 899, 2711." };
   if (options?.website || Date.now() >= offer.expires || offer.mode !== options?.mode) return { response: "Let me know which cookies you'd like me to check again." };
   if (offer.mode === "demo") return { response: "In this demo, no text was sent and nothing was reserved." };
   if (options.mode !== "live") return { response: failure };

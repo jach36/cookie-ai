@@ -194,19 +194,48 @@ function spokenPrice(cents, currency = "USD") {
   return currency && currency !== "USD" ? `${amount} ${currency}` : amount;
 }
 
+// Speak catalog prices as a sentence, not a label list:
+// "The party platter's $35 for 60 cookies, or $65 for 120."
 export function formatCatalogAnswer(item) {
   if (!item?.name) return null;
   const priced = (item.variations ?? []).filter((v) => Number.isFinite(v.priceCents));
   if (!priced.length) return null;
-  if (priced.length === 1) {
-    const v = priced[0];
-    const label = v.name && !/^(regular|standard|default)$/i.test(v.name)
-      ? ` (${v.name})` : "";
-    return `${item.name}${label} is ${spokenPrice(v.priceCents, v.currency)}.`;
-  }
-  const parts = priced.slice(0, 4).map((v) =>
-    `${v.name ?? "option"} ${spokenPrice(v.priceCents, v.currency)}`);
-  return `${item.name}: ${parts.join(", ")}.`;
+
+  // Spoken subject: sentence case does not matter to a caller, and
+  // "The party platter's" reads better than title case.
+  const subject = /^the\b/i.test(item.name)
+    ? "The " + item.name.slice(4).toLowerCase()
+    : "The " + item.name.toLowerCase();
+  const plural = /s$/i.test(item.name.trim());
+  const verb = plural ? "are" : "'s";
+
+  let sharedUnit = null;
+  const part = (v) => {
+    const price = spokenPrice(v.priceCents, v.currency);
+    const label = v.name?.trim();
+    if (!label || /^(regular|standard|default)$/i.test(label)) return price;
+    // "60 cookies" / "24 pack" read naturally after "for"; a bare
+    // descriptor like "Box" or "Large" needs its article. A repeated
+    // unit is dropped: "$35 for 60 cookies, or $65 for 120."
+    const counted = label.match(/^(\d+)\s+(.+)$/);
+    if (counted) {
+      const unit = counted[2].toLowerCase();
+      if (sharedUnit === unit) return `${price} for ${counted[1]}`;
+      sharedUnit ??= unit;
+      return `${price} for ${label.toLowerCase()}`;
+    }
+    if (!label.includes(" ")) return `${price} for the ${label.toLowerCase()}`;
+    return `${price} for ${label.charAt(0).toLowerCase() + label.slice(1)}`;
+  };
+
+  const parts = priced.slice(0, 4).map(part);
+  const listed = parts.length === 1
+    ? parts[0]
+    : parts.length === 2
+      ? `${parts[0]}, or ${parts[1]}`
+      : new Intl.ListFormat("en", { style: "long", type: "disjunction" })
+          .format(parts);
+  return `${subject}${verb === "'s" ? verb : " " + verb} ${listed}.`;
 }
 
 const PRICE_QUESTION =

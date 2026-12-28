@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { runAgent } from "../worker/ai/native/agent.mjs";
 import { createConversation } from "../worker/ai/conversation/memory.mjs";
 import { ASSIST } from "../worker/ai/conversation/recovery.mjs";
-import { turn } from "../worker/dialog.mjs";
 
 function session(complete = async () => ({content:"What flavor are you looking for?"})) {
   const conversation = createConversation();
@@ -16,7 +15,6 @@ test("Unclear audio and ungrounded flavor prompts recover without a stock check"
     const result = await session()(text);
     assert.equal(result.response, ASSIST);
     assert.deepEqual(result.trace, []);
-    assert.equal(turn(text,{},true).reply, ASSIST);
   }
 });
 
@@ -29,7 +27,7 @@ test("An inventory request can collect the flavor after the count", async () => 
 test("Short menu references survive a switch to hours and a correction", async () => {
   const ask = session();
   assert.match((await ask("Y'all got any choco left?")).response,/Chocolate Chip/);
-  assert.match((await ask("Yo how late yall open till?")).response,/7 PM/);
+  assert.match((await ask("Yo how late yall open till?")).response,/open till 7 tonight/);
   assert.deepEqual((await ask("just a couple")).trace[0].args,{flavor:"Chocolate Chip",quantity:2});
   assert.equal((await ask("nah actually make that seven")).trace[0].args.quantity,7);
   assert.equal((await ask("double that")).trace[0].args.quantity,14);

@@ -60,7 +60,8 @@ test("handoff endpoint dials the business number for a live-agent handoff", asyn
   const twiml = await response.text();
   assert.match(twiml, /<Dial timeout="25" answerOnBridge="true">/);
   assert.match(twiml, new RegExp("<Number>" + AGENT.replace("+", "\\+") + "</Number>"));
-  assert.match(twiml, /no one is available/);
+  assert.match(twiml, /Sorry, nobody picked up/);
+  assert.match(twiml, /<Say voice="Polly\.Matthew-Neural">/);
   assert.doesNotMatch(twiml, /callerId/);
 });
 
@@ -115,7 +116,7 @@ test("relay transfers when configured and open", async () => {
     "2026-12-28T14:00:00-05:00" // Monday 2 PM Eastern
   );
   assert.equal(sent[0].type, "text");
-  assert.match(sent[0].token, /connecting you now/);
+  assert.equal(sent[0].token, "Sure thing — connecting you to the shop now, one moment.");
   assert.equal(sent[1].type, "end");
   assert.equal(JSON.parse(sent[1].handoffData).reason, "live_agent");
 });
@@ -128,6 +129,7 @@ test("relay does not transfer after closing", async () => {
   assert.equal(sent.length, 1);
   assert.match(sent[0].token, /closed right now/);
   assert.match(sent[0].token, /10 AM to 7 PM/);
+  assert.doesNotMatch(sent[0].token, /Eastern/);
 });
 
 test("relay does not transfer when no agent number is configured", async () => {

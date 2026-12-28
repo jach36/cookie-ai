@@ -3,5 +3,5 @@ export const INVENTORY_POLICY = {
   safetyMargin: 0.25, // reconfirm with employee if request exceeds 75% of last confirmed stock
   soldOutTTL: 5 * 60 * 1000,  // if sold out recheck after 5 minutes
   quantityIncrement: 7,
-  requestTimeout: 60 * 1000,
+  requestTimeout: 45 * 1000, // caller waits at most ~45s for staff confirmation
 };

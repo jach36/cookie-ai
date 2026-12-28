@@ -9,6 +9,10 @@ import { simpleIntent, cleanIntents, validateTaskLabels} from "./signals.mjs";
 
 const format = {type:"array", minItems:1, items:{type:"string", enum:[...intents, ...knowledgeLabels, "UNCONFIRMED"]}};
 
+// Cap the classifier so a slow model can't stall the call; on timeout the
+// caller gets the deterministic fallback instead of dead air + a repair call.
+export const CLASSIFIER_TIMEOUT_MS = 2500;
+
 export function extractDetails(message, labels) {
   if (!Array.isArray(labels) || !labels.length || labels.some(label=>!intents.includes(label))) {
     throw new Error("Invalid task labels");
@@ -240,7 +244,7 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
   }
 
   const raw = await ai.generate({
-      format, signal, temperature:0, maxTokens:96,
+      format, signal, temperature:0, maxTokens:96, timeoutMs:CLASSIFIER_TIMEOUT_MS,
       prompt:conversation.repair || correctionTurn || suggestion
         ? JSON.stringify({ original: conversation.repair?.original, pendingFlavor: suggestion?.flavor, previousQuestion: conversation.lastResponse,
             recent: conversation.history?.slice(-2), active: conversation.activeTasks, latest: message })

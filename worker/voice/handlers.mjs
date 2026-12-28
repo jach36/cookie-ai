@@ -6,12 +6,76 @@ import { waitForInventoryResponse } from "./inventory-listener.mjs";
 import { cancelRequest } from "../inventory/requests/repository.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
 
-const CONNECTING = "I'll try connecting you now.";
+export const CONNECTING = "Sure thing — connecting you to the shop now, one moment.";
 const CANT_TRANSFER = "I can't transfer this call right now.";
 const CLOSED_TRANSFER =
   "The bakery is closed right now, so I can't connect you to a person. " +
-  "Our regular hours are Monday through Saturday, 10 AM to 7 PM, " +
-  "and Sunday, noon to 5 PM Eastern.";
+  "We're open Monday through Saturday, 10 AM to 7 PM, " +
+  "and Sunday, noon to 5 PM.";
+
+// Other modules (pickup-link, response copy) phrase the transfer outcome
+// their own way, and that copy changes independently. Recognize every known
+// variant — old and new — so the spoken line can be normalized to what will
+// actually happen on this call.
+const CONNECTING_VARIANTS = [CONNECTING, "I'll try connecting you now."];
+const CANT_TRANSFER_VARIANTS = [
+  CANT_TRANSFER,
+  "I can't connect a live agent on this line yet.",
+  "I can't connect you from this line yet.",
+];
+
+// Rewrite a transfer response to `target`, replacing whichever known
+// connecting/can't-transfer phrasing it contains. With no known phrasing,
+// `fallback` decides: the target alone, or the original text untouched.
+export function applyTransferCopy(spoken, target, { fallbackToTarget = true } = {}) {
+  for (const variant of [...CONNECTING_VARIANTS, ...CANT_TRANSFER_VARIANTS]) {
+    if (spoken.includes(variant)) {
+      return spoken.replace(variant, target);
+    }
+  }
+  return fallbackToTarget ? target : spoken;
+}
+
+export const TURN_ACK_DELAY_MS = 800;
+export const TURN_ACK = "Hmm, one sec.";
+export const INTERRUPT_ACK_DELAY_MS = 1500;
+export const INTERRUPT_ACK = "Go ahead.";
+
+// Speak `text` after `delayMs` unless cancelled first or `shouldSend`
+// turns false (turn answered/interrupted, caller spoke, call ended).
+// Returns the cancel function. Timers are injectable for tests.
+export function scheduleDelayedText({
+  session,
+  socket,
+  text,
+  delayMs,
+  shouldSend,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+}) {
+  let timer = setTimeoutFn(() => {
+    timer = null;
+    if (
+      socket.readyState === 1 &&
+      session.state !== SESSION_STATES.ENDED &&
+      (!shouldSend || shouldSend())
+    ) {
+      socket.send(JSON.stringify(createTextMessage(text)));
+      session.lastActivity = Date.now();
+    }
+  }, delayMs);
+  return () => {
+    if (timer !== null) {
+      clearTimeoutFn(timer);
+      timer = null;
+    }
+  };
+}
+
+function clearInterruptAck(session) {
+  session.interruptAckCancel?.();
+  session.interruptAckCancel = null;
+}
 
 async function cancelInventoryRequest(db, requestId) {
   if (!db || !requestId) {
@@ -50,9 +114,10 @@ export async function handleVoiceEvent(
       return handlePrompt(event, session, socket, db);
 
     case INCOMING_EVENTS.INTERRUPT:
-      return handleInterrupt(event, session);
+      return handleInterrupt(event, session, socket);
 
     case INCOMING_EVENTS.DTMF:
+      clearInterruptAck(session);
       console.log("Keypad input received");
       break;
 
@@ -101,6 +166,10 @@ async function handlePrompt(event, session, socket, db) {
     return;
   }
 
+  // The caller is speaking (even a partial transcript): never talk over
+  // them with a pending interrupt acknowledgement.
+  clearInterruptAck(session);
+
   // Ignore incomplete speech transcripts
   if (event.last !== true) {
     return;
@@ -121,6 +190,21 @@ async function handlePrompt(event, session, socket, db) {
   const currentTurn = ++session.turnId;
 
   const start = performance.now();
+
+  // Instant acknowledgement if this turn takes a while, so a slow model
+  // isn't dead air. Cancelled as soon as the agent answers (fast turns
+  // never hear it); the guard also drops it if the caller interrupts or
+  // a newer turn supersedes this one.
+  const cancelTurnAck = scheduleDelayedText({
+    session,
+    socket,
+    text: TURN_ACK,
+    delayMs: TURN_ACK_DELAY_MS,
+    shouldSend: () =>
+      currentTurn === session.turnId &&
+      !session.interrupted &&
+      session.state === SESSION_STATES.PROCESSING,
+  });
 
   try {
     // Create an isolated copy of conversation memory
@@ -143,6 +227,10 @@ async function handlePrompt(event, session, socket, db) {
             inventoryNow: new Date()
         }
     );
+
+    // Answered: the ack must not follow the real response (including
+    // during any inventory wait that follows it).
+    cancelTurnAck();
 
     if (session.abortController === controller) {
         session.abortController = null;
@@ -245,21 +333,13 @@ async function handlePrompt(event, session, socket, db) {
 
     let spoken = result.response;
     if (transferRequested && willTransfer) {
-      spoken = spoken.includes(CANT_TRANSFER)
-        ? spoken.replace(CANT_TRANSFER, CONNECTING)
-        : spoken.includes(CONNECTING)
-          ? spoken
-          : CONNECTING;
+      spoken = applyTransferCopy(spoken, CONNECTING);
     } else if (transferRequested && business.isOpen === false) {
-      spoken = spoken.includes(CANT_TRANSFER)
-        ? spoken.replace(CANT_TRANSFER, CLOSED_TRANSFER)
-        : spoken.includes(CONNECTING)
-          ? spoken.replace(CONNECTING, CLOSED_TRANSFER)
-          : CLOSED_TRANSFER;
+      spoken = applyTransferCopy(spoken, CLOSED_TRANSFER);
     } else if (transferRequested && !session.options?.transfer) {
-      spoken = spoken.includes(CONNECTING)
-        ? spoken.replace(CONNECTING, CANT_TRANSFER)
-        : spoken;
+      // Keep the agent's own explanation (e.g. the shop number) unless it
+      // promised a connection that won't happen.
+      spoken = applyTransferCopy(spoken, CANT_TRANSFER, { fallbackToTarget: false });
     }
 
     // Send Cookie's response
@@ -354,6 +434,8 @@ async function handlePrompt(event, session, socket, db) {
     }
 
   } catch (error) {
+    cancelTurnAck();
+
     if (session.abortController === controller) {
         session.abortController = null;
     }
@@ -392,7 +474,7 @@ async function handlePrompt(event, session, socket, db) {
 }
 
 // Handle customer interruptions
-function handleInterrupt(event, session) {
+function handleInterrupt(event, session, socket) {
   if (
     !session.sessionId ||
     session.state === SESSION_STATES.ENDED
@@ -410,4 +492,23 @@ function handleInterrupt(event, session) {
   session.state = SESSION_STATES.LISTENING;
 
   console.log("Caller interrupted Cookie");
+
+  // If the caller then goes quiet, invite them to continue instead of
+  // leaving silence. Any prompt (even partial), keypad input, a delivered
+  // inventory answer, or call end cancels/suppresses it, so Cookie never
+  // talks over the caller.
+  clearInterruptAck(session);
+  const turnId = session.turnId;
+  const pendingRequestId = session.pendingRequestId;
+  session.interruptAckCancel = scheduleDelayedText({
+    session,
+    socket,
+    text: INTERRUPT_ACK,
+    delayMs: INTERRUPT_ACK_DELAY_MS,
+    shouldSend: () =>
+      session.turnId === turnId &&
+      session.interrupted &&
+      session.state === SESSION_STATES.LISTENING &&
+      session.pendingRequestId === pendingRequestId,
+  });
 }

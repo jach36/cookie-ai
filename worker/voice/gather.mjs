@@ -8,7 +8,7 @@ import { HANDOFF_NO_ANSWER } from "./handoff.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const say = text => text ? '<Say voice="Polly.Joanna">' + escape(text) + '</Say>' : "";
+const say = text => text ? '<Say voice="Polly.Matthew-Neural">' + escape(text) + '</Say>' : "";
 const xml = body => new Response("<Response>" + body + "</Response>", {
   headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" }
 });
@@ -16,6 +16,10 @@ const finish = text => xml(say(text) + "<Hangup/>");
 const goodbye = "Thanks for calling Iverson Cookies. Goodbye!";
 const timeout = "I'm sorry, I couldn't confirm that in time. Please try again later.";
 const maxHops = 10;
+const CONNECTING = "Sure thing — connecting you to the shop now, one moment.";
+// Agent copy phrases connecting its own way (old and new); recognize both
+// when a transfer turns out not to be possible.
+const CONNECTING_VARIANTS = [CONNECTING, "I'll try connecting you now."];
 
 export async function handleGather({ options, db, data, key, ctx, businessNow = new Date(), endpoint }) {
   const callId = data.get("CallSid");
@@ -71,13 +75,15 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     delete state.job;
     if ((turn.transfer || turn.directTransfer) && options?.transfer &&
         getBusinessStatus(businessNow).isOpen) {
-      return xml(say(turn.directTransfer ? "I'll try connecting you now." : turn.text) + '<Dial timeout="25" answerOnBridge="true"><Number>' + escape(options.transfer) + "</Number></Dial>" + say(HANDOFF_NO_ANSWER) + "<Hangup/>");
+      return xml(say(turn.directTransfer ? CONNECTING : turn.text) + '<Dial timeout="25" answerOnBridge="true"><Number>' + escape(options.transfer) + "</Number></Dial>" + say(HANDOFF_NO_ANSWER) + "<Hangup/>");
     }
     if (turn.transfer || turn.directTransfer) {
       const closed = getBusinessStatus(businessNow).isOpen === false;
       turn = { ...turn, text: closed
-        ? "The bakery is closed right now, so I can't connect you to a person. Our regular hours are Monday through Saturday, 10 AM to 7 PM, and Sunday, noon to 5 PM Eastern."
-        : turn.text.replace("I'll try connecting you now.", "I can't transfer this call right now.") };
+        ? "The bakery is closed right now, so I can't connect you to a person. We're open Monday through Saturday, 10 AM to 7 PM, and Sunday, noon to 5 PM."
+        : CONNECTING_VARIANTS.reduce(
+            (text, variant) => text.replace(variant, "I can't transfer this call right now."),
+            turn.text) };
     }
     if (turn.end) return finish(turn.text);
     if (turn.requestId) {
@@ -105,7 +111,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
       transfer,
       directTransfer: executed.results.some(item => item.type === "REQUEST_TRANSFER"),
       conversation,
-      text: response || "How can I assist you today?",
+      text: response || "What can I do for you?",
       requestId: executed.results.find(item => item.requestId)?.requestId,
       end: executed.results.some(item => item.endCall)
     }))
