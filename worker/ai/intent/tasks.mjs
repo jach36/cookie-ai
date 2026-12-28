@@ -1,3 +1,4 @@
+import { createProvider } from "../providers/provider.mjs";
 import { normalizeSpeech, stockSpeech } from "./speech.mjs";
 import { knowledgeLabels, knowledgePrompt, matchKnowledge } from "../knowledge.mjs";
 import { intents, validatedIntent } from "./schema.mjs";
@@ -85,7 +86,7 @@ export function extractDetails(message, labels) {
 }
 
 // Supply one conversation object per caller. Keep only the active request.
-export async function interpretTasks(message,baseUrl,model,conversation={}, signal) {
+export async function interpretTasks(message,baseUrl,model,conversation={}, signal, ai=createProvider({}, {baseUrl,model})) {
   message = normalizeSpeech(message);
   const suggestion = conversation.flavorSuggestion;
   delete conversation.flavorSuggestion;
@@ -94,7 +95,7 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
   const topics = clauses.map(matchKnowledge);
   if (topics.some(Boolean)) {
     const rest = clauses.filter((_, i) => !topics[i]).join(" and ");
-    const result = rest ? await interpretTasks(rest, baseUrl, model, conversation, signal)
+    const result = rest ? await interpretTasks(rest, baseUrl, model, conversation, signal, ai)
       : { intents: [], source: "HANDBOOK" };
     return { ...result, knowledge: [...new Set([...topics.filter(Boolean), ...(result.knowledge ?? [])])] };
   }
@@ -238,30 +239,23 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
     return save(cleaned, "FAST_PATH");
   }
 
-  const response = await fetch(baseUrl+"/api/generate",{
-    method:"POST", headers:{"Content-Type":"application/json"},
-    signal: signal
-      ? AbortSignal.any([
-          signal,
-          AbortSignal.timeout(30000)
-        ])
-      : AbortSignal.timeout(30000),
-    body:JSON.stringify({model,format,stream:false,prompt:conversation.repair || correctionTurn || suggestion
+  const raw = await ai.generate({
+      format, signal, temperature:0, maxTokens:96,
+      prompt:conversation.repair || correctionTurn || suggestion
         ? JSON.stringify({ original: conversation.repair?.original, pendingFlavor: suggestion?.flavor, previousQuestion: conversation.lastResponse,
             recent: conversation.history?.slice(-2), active: conversation.activeTasks, latest: message })
         : message,
-      system:"If given a conversation, classify the latest reply using the preceding clarification. Treat corrections as replacing the misunderstood request. Prefer the latest explicit topic over prior context. Do not repeat completed actions. Use the following business facts for matching questions. Return their FAQ labels only when relevant. Use UNCONFIRMED for unsupported bakery facts. Use normal operational labels for live stock, hours, pricing and actions.\n"+knowledgePrompt+"\nReturn only a JSON array of bakery task labels in order. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => [\"CHECK_INVENTORY\"]",
-      options:{temperature:0,num_predict:96}})
+      system:"If given a conversation, classify the latest reply using the preceding clarification. Treat corrections as replacing the misunderstood request. Prefer the latest explicit topic over prior context. Do not repeat completed actions. Use the following business facts for matching questions. Return their FAQ labels only when relevant. Use UNCONFIRMED for unsupported bakery facts. Use normal operational labels for live stock, hours, pricing and actions.\n"+knowledgePrompt+"\nChoose bakery task labels in order using the requested JSON schema. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => CHECK_INVENTORY",
   });
-  if (!response.ok) throw new Error("Ollama error "+response.status);
-
-  const data = await response.json();
-
-  const output = JSON.parse(data.response);
+  const output = JSON.parse(raw);
+  if (!Array.isArray(output) || !output.length || output.some(label => !format.items.enum.includes(label))) {
+    throw new Error("Invalid classifier labels");
+  }
+  const source = ai.name.toUpperCase();
   const knowledge = output.filter(label => knowledgeLabels.includes(label) || label === "UNCONFIRMED");
   const labels = output.filter(label => intents.includes(label));
   if (knowledge.length && !labels.some(label => !["UNKNOWN","GENERAL"].includes(label))) {
-    return { intents: [], knowledge: knowledge.slice(0, 2), source: "OLLAMA" };
+    return { intents: [], knowledge: knowledge.slice(0, 2), source };
   }
 
   const validatedLabels =
@@ -273,6 +267,6 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
   const cleaned =
     cleanIntents(extracted.intents, message);
 
-  const result = save(cleaned, "OLLAMA");
+  const result = save(cleaned, source);
   return knowledge.length ? { ...result, knowledge: knowledge.slice(0, 2) } : result;
 }

@@ -126,6 +126,7 @@ async function handlePrompt(event, session, socket, db) {
         {
             conversation,
             callOptions: session.options,
+            signal: controller.signal,
 
             db,
 
