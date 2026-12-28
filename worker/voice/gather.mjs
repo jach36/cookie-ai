@@ -91,7 +91,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
 
   // A slow model must not keep the trial webhook open past its five-second deadline.
   const conversation = structuredClone(state.conversation);
-  const turn = runStructuredAgent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000) })
+  const turn = runStructuredAgent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000), ctx })
     .then(({ response, executed, transfer }) => ({
       transfer,
       directTransfer: executed.results.some(item => item.type === "REQUEST_TRANSFER"),

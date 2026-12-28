@@ -33,7 +33,7 @@ function smsResponse(message) {
 // Twilio forwards each inbound text to this webhook as a form POST.
 // The reply is returned as TwiML, so Twilio sends it from the same
 // number the customer texted; no separate outbound API call is needed.
-export async function handleSmsWebhook(request, env, db, deps = {}) {
+export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
   }
@@ -70,6 +70,7 @@ export async function handleSmsWebhook(request, env, db, deps = {}) {
       now: new Date(),
       inventoryNow: new Date(),
       signal: AbortSignal.timeout(10000),
+      ctx,
     });
     return smsResponse(result.response || "Sorry, I couldn't answer that. Please call the bakery at 301-899-2711.");
   } catch (error) {

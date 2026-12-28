@@ -27,6 +27,19 @@ export const inventory = sqliteTable("inventory", {
   expiresAt: integer("expires_at").notNull(),
 });
 
+export const catalogSnapshot = sqliteTable("catalog_snapshot", {
+  id: integer("id").primaryKey(),
+  json: text("json").notNull(),
+  itemCount: integer("item_count").notNull(),
+  syncedAt: integer("synced_at").notNull(),
+  source: text("source").notNull(),
+});
+
+export const squareWebhookEvents = sqliteTable("square_webhook_events", {
+  eventId: text("event_id").primaryKey(),
+  receivedAt: integer("received_at").notNull(),
+});
+
 export const inventoryRequests = sqliteTable(
   "inventory_requests",
   {

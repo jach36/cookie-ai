@@ -5,6 +5,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { handleRelay } from "./voice/relay.mjs";
 import { handleSmsWebhook } from "./voice/sms.mjs";
 import { validateTwilioRequest } from "./voice/signature.mjs";
+import { handleSquareWebhook } from "./square/webhook.mjs";
 
 const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -13,9 +14,14 @@ const worker = {
 
     // Twilio forwards inbound SMS to this webhook; the reply goes
     // back as TwiML. SMS_PATH defaults to the voice path secret.
+    // Square catalog updates: verified webhook triggers a catalog sync.
+    if (url.pathname === "/webhooks/square") {
+      return handleSquareWebhook(request, env, env.DB, ctx);
+    }
+
     const smsPath = env.SMS_PATH || env.VOICE_PATH;
     if (smsPath && url.pathname === "/sms/" + smsPath) {
-      return handleSmsWebhook(request, env, env.DB);
+      return handleSmsWebhook(request, env, env.DB, {}, ctx);
     }
 
     // Twilio ConversationRelay connection

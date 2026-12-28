@@ -12,6 +12,10 @@ import {detectSmallTalk} from "./conversation/small-talk.mjs";
 import {generateReply} from "./conversation/generate-reply.mjs";
 import {generatePickupResponse, generateArrivalResponse} from "./conversation/pickup-response.mjs";
 import {interpretArrival} from "./intent/arrival.mjs";
+import { MENU } from "../business/menu.mjs";
+import {
+  catalogAnswerForMessage, getCatalog, isCatalogPriceQuestion, syncCatalog,
+} from "../square/catalog.mjs";
 
 import {
   evaluateBoundary,
@@ -30,7 +34,9 @@ export async function runStructuredAgent(
     inventoryNow = now,
     model = "llama3.2:3b",
     baseUrl = "http://ollama:11434",
-    signal
+    signal,
+    ctx = null,
+    catalogDeps = null
   } = {}
 ) {
   const start = performance.now();
@@ -42,6 +48,33 @@ export async function runStructuredAgent(
     conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
     return { message, response, transfer, source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
       executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+  }
+  // Deterministic Square catalog answers: no model call, no live fetch.
+  // With no snapshot yet, kick off the first sync in the background and
+  // fall through to normal behavior for this turn.
+  if (db && env?.SQUARE_ACCESS_TOKEN && isCatalogPriceQuestion(message)) {
+    try {
+      const snapshot = await getCatalog(db);
+      if (!snapshot) {
+        const sync = (catalogDeps?.syncCatalog ?? syncCatalog)(
+          env, db, "lazy", catalogDeps ?? {})
+          .catch((error) => console.error("Square catalog lazy sync failed", error));
+        if (ctx?.waitUntil) ctx.waitUntil(sync);
+      } else {
+        const catalogAnswer = catalogAnswerForMessage(snapshot, message, MENU);
+        if (catalogAnswer) {
+          conversation.lastResponse = catalogAnswer;
+          conversation.history = [...conversation.history,
+            { customer: message, assistant: catalogAnswer, timestamp: now.getTime() }].slice(-6);
+          return { message, response: catalogAnswer, source: "CATALOG",
+            responseSource: "CATALOG", boundaryState: "NORMAL",
+            executed: { results: [] },
+            latency: { milliseconds: Math.round(performance.now() - start) } };
+        }
+      }
+    } catch (error) {
+      console.error("Square catalog lookup failed", error);
+    }
   }
   const previousStock = conversation.activeTasks?.filter(item => item.intent === "CHECK_INVENTORY") ?? [];
   const hasArrivalContext =
