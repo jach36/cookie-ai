@@ -4,12 +4,14 @@ import { expireRequests } from "./inventory/requests/repository.mjs";
 import { readCards, submitCard } from './inventory/requests/dashboard.mjs'
 import { validateTwilioRequest } from "./voice/signature.mjs";
 import { createRelayResponse } from "./voice/twiml.mjs";
+import { isStaff } from "./auth/staff.mjs";
 
 export async function route(req,env,ctx){
  const u=new URL(req.url),db=env.DB,now=Date.now()
  const sql=(q,...a)=>db.prepare(q).bind(...a)
  const clean=()=>sql('DELETE FROM checks WHERE expires<=?',now).run()
- const staff=env.OWNER_EMAIL&&req.headers.get('oai-authenticated-user-email')?.toLowerCase()===env.OWNER_EMAIL.toLowerCase()&&req.headers.has('oai-authenticated-user-id')
+ const localDemo=env.LOCAL_DEMO==='true'&&['localhost','127.0.0.1'].includes(u.hostname)
+ const staff=(u.pathname==='/counter'||u.pathname==='/practice')?(localDemo||await isStaff(req,env)):false
  const reject=()=>new Response('Unavailable',{status:404})
  if(u.pathname==='/practice')return staff?(await import('./browser-voice.mjs')).browserVoice(req,env):reject()
  if(u.pathname==='/counter'){
