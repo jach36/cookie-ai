@@ -81,9 +81,9 @@ assert.doesNotMatch(resize,/payment link|check for 14/)
 const clockConfig = { ...trialConfig, SIMULATION_TIME: "2026-12-20T14:00:00-05:00" }
 const hoursFields = {SpeechResult:"What time do you close?"}
 const clockStep = async () => (await (await trialPost(startUrl)).text()).match(/action="([^"]+)"/)[1]
-assert.match(await (await trialPost(await clockStep(), clockConfig, hoursFields)).text(), /6 PM/)
-assert.match(await (await trialPost(await clockStep(), {SIMULATION_TIME:"bad"}, hoursFields)).text(), /8 PM/)
-assert.match(await (await signed(await clockStep(), {CallSid:"CA"+"b".repeat(32), ...hoursFields}, {...clockConfig, ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).text(), /8 PM/)
+assert.match(await (await trialPost(await clockStep(), clockConfig, hoursFields)).text(), /5 PM/)
+assert.match(await (await trialPost(await clockStep(), {SIMULATION_TIME:"bad"}, hoursFields)).text(), /7 PM/)
+assert.match(await (await signed(await clockStep(), {CallSid:"CA"+"b".repeat(32), ...hoursFields}, {...clockConfig, ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).text(), /7 PM/)
 const unsigned = new Request(startUrl, {method:'POST', body:new URLSearchParams({CallSid:'fake'})})
 assert.equal((await route(unsigned,env)).status,403)
 const relay = await signed(startUrl,{CallSid:'relay'},{...env,VOICE_ENGINE:'conversationrelay'})
@@ -179,7 +179,7 @@ mock.restoreAll()
 caller="speech-recovery";
 url=startUrl;
 await call();
-assert.match(await call("Are you guys open today?"),/8 PM/i);
+assert.match(await call("Are you guys open today?"),/7 PM/i);
 assert.match(await call("I'd like to check if there are any stickers."),/Did you mean Snickerdoodles/i);
 assert.match(await call("no, I want to see if there are any snicker doodles"),/how many Snickerdoodles/i);
 assert.match(await call("I want to I want some snicker doodles"),/how many Snickerdoodles/i);

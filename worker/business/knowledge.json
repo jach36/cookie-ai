@@ -3,6 +3,7 @@
     "home": "https://iversoncookies.com/",
     "faq": "https://iversoncookies.com/faq",
     "shipping": "https://iversoncookies.com/shipping",
+    "shipMenu": "https://iversoncookies.com/?mode=ship#shop",
     "about": "https://iversoncookies.com/about",
     "monthly": "https://iversoncookies.com/monthly",
     "ownerNotes": "Project notes from the family. Verify landmarks before launch.",
@@ -98,7 +99,7 @@
         "send a gift",
         "send a package"
       ],
-      "answer": "The bakery ships to every state. For a gift, enter the recipient\u2019s name and address at checkout.",
+      "answer": "Yes, we ship cookies anywhere in the continental United States. We can't ship to Alaska, Hawaii, Puerto Rico, P.O. boxes, or APO/FPO addresses. Orders are baked to order and ship within one to two business days, and you can add a gift note at checkout.",
       "sources": [
         "shipping"
       ]
@@ -125,7 +126,7 @@
         "platter shipped",
         "platter delivered"
       ],
-      "answer": "Party platters are pickup only. Small comes with 60 cookies, medium with 100 and large with 150. The choices are Snickerdoodles and chocolate chip.",
+      "answer": "Party platters come with 60 or 120 cookies. For pickup they are $35 for 60 and $65 for 120, and they need at least 24 hours' notice. They can also be shipped for $50 for 60 or $80 for 120, plus shipping.",
       "sources": [
         "faq",
         "pickup"
@@ -160,7 +161,7 @@
         "monthly plan",
         "renew automatically"
       ],
-      "answer": "Choose three, six or twelve monthly boxes. You choose the shipping day and the plan stops after the last box. Shipping is extra for each box.",
+      "answer": "The Monthly Cookie Box is $48 for three months, $96 for six months, or $192 for twelve months, plus shipping. Each box has 15 cookies, and the plan does not renew automatically.",
       "sources": [
         "faq"
       ]
@@ -215,7 +216,7 @@
         "shipping rates",
         "how much to ship"
       ],
-      "answer": "Up to two boxes ship at a flat rate to Maryland, DC, Virginia and North Carolina. Other prices depend on the destination. Enter your ZIP code at checkout.",
+      "answer": "Shipping cost depends on the destination ZIP code and the order's weight, so enter your ZIP code on the shipping menu to see the exact cost before checkout.",
       "sources": [
         "shipping"
       ]
@@ -230,7 +231,7 @@
         "hawaii",
         "territories"
       ],
-      "answer": "For Alaska, Hawaii, U.S. territories or other countries, I don't have confirmed rates. Please email the bakery for a quote.",
+      "answer": "Online shipping covers the continental United States only. I don't have confirmed shipping for Alaska, Hawaii, U.S. territories, P.O. boxes, APO/FPO addresses, or other countries.",
       "sources": [
         "shipping"
       ]
@@ -270,7 +271,7 @@
         "place a pickup order",
         "pick up my order"
       ],
-      "answer": "Online pickup needs three hours during business hours. Evening orders may be ready the next day. Choose a time at checkout.",
+      "answer": "Order online at least three hours ahead for pickup at 3813 Branch Avenue in Temple Hills. Party platters need at least 24 hours. Choose your pickup time at checkout and bring your order number.",
       "sources": [
         "faq"
       ]
@@ -309,7 +310,7 @@
         "return policy",
         "sales final"
       ],
-      "answer": "All sales are final. If something went wrong with your order, please call the bakery at 301-899-2711.",
+      "answer": "Food orders can't be returned. If a shipped order arrives damaged or is lost, report it within 48 hours with photos and the bakery will replace or refund it.",
       "sources": [
         "shipping"
       ]

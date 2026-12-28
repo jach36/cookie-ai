@@ -43,7 +43,7 @@ function generateScheduledHoursResponse(data) {
 
 function generateHoursResponse(data) {
   if (data.status === "REGULAR_HOURS") {
-    return "Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern.";
+    return "Regular hours are 10 AM to 7 PM Monday through Saturday, and noon to 5 PM Sunday, Eastern.";
   }
 
   if (data.status === "WEEKEND") {

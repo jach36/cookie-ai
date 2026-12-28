@@ -15,7 +15,7 @@ test("bound Worker classifies through AI and keeps FAQ answers grounded",async t
   }}};
   const result=await runStructuredAgent(question,{callOptions:{env},now});
   assert.equal(result.source,"CLOUDFLARE");
-  assert.match(result.response,/every state/i);
+  assert.match(result.response,/continental United States/i);
   assert.equal(calls.length,1);
   assert.match(calls[0].model,/llama-3.3/);
   assert.equal(calls[0].input.response_format.type,"json_schema");

@@ -12,7 +12,7 @@ let lastFlavor='',lastAmount=0,ambiguous=false
 function resetContext(){pending=[];countAsked=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
 let requested=0,worth=0,lastWorth=0
 const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
-const regular='Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern time.'
+const regular='Regular hours are 10 AM to 7 PM Monday through Saturday, and noon to 5 PM Sunday, Eastern time.'
 function eastern(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,Number(p.value)]))
  return {date:new Date(Date.UTC(parts.year,parts.month-1,parts.day)),minutes:parts.hour*60+parts.minute}
@@ -20,7 +20,7 @@ function eastern(now=new Date()){
 function schedule(date,minutes){
  const sun=date.getUTCDay()===0,start=sun?720:600,end=sun?1080:1200
  const holiday={'2026-12-24':'Christmas Eve','2026-12-25':'Christmas Day'}[date.toISOString().slice(0,10)]
- const opens=sun?'noon':'10 AM',closes=sun?'6 PM':'8 PM'
+ const opens=sun?'noon':'10 AM',closes=sun?'5 PM':'7 PM'
  const blocked=holiday?holiday+' hours haven’t been confirmed. Please check with the bakery before traveling.':minutes<start?'We’re not open yet. We open at '+opens+' Eastern today.':minutes>=end?'We’re closed for today.':''
  return {holiday,opens,closes,blocked,left:end-minutes,when:'at '+closes+' Eastern'}
 }
