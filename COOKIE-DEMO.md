@@ -40,3 +40,31 @@ The 90-second consent window is separate from link validity. Never use live toke
 Run docker compose exec -T cookie-ai node --test tests/*.test.mjs inside the project.
 Checkout tests mock both providers. Verify provider acceptance and fulfillment separately
 before enabling live use. No public trial traffic should be trusted to send texts or dial.
+
+## Voice AI providers
+
+The production Vite build declares a Workers AI binding called `AI`. The structured
+agent uses that binding automatically for classification, conversational replies
+and clarification. Development without the binding uses Ollama. The standard
+menu, prices, hours and staff inventory tools remain in application code.
+
+| Runtime setting | Default | Purpose |
+| --- | --- | --- |
+| AI_PROVIDER | cloudflare when AI is bound, otherwise ollama | Select cloudflare or ollama explicitly |
+| AI_MODEL | @cf/meta/llama-3.3-70b-instruct-fp8-fast or llama3.2:3b | Override with a compatible model for the provider |
+| OLLAMA_BASE_URL | http://ollama:11434 | URL reachable from the application when using Ollama |
+
+For Docker, set overrides in .dev.vars. For Workers, use runtime variables.
+Clear AI_MODEL when switching providers unless you supply a matching model.
+The Cloudflare adapter requires chat messages and JSON schema support.
+No Cloudflare API token is needed by the application. The adapter sends the
+current utterance and relevant recent conversation to Workers AI for model
+turns. Inference can incur charges. An interrupted turn discards the result
+but may still consume inference. No automatic cross-provider retries occur.
+
+Deploy the production build to the existing Worker using the existing D1 build
+variables. Check that AI and DB both appear under Bindings. Keep Twilio
+credentials in Worker secrets. Verify a call using a paraphrased question
+such as "Could my kid across the country get a box from you?".
+Look for CLOUDFLARE in the detection log. FAST_PATH, HANDBOOK and CONTEXT
+can answer without a model. UNAVAILABLE means classification failed.

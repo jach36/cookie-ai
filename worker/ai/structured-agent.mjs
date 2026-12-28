@@ -1,3 +1,4 @@
+import { createProvider } from "./providers/provider.mjs";
 import { answerOffer } from "../voice/pickup-link.mjs";
 import { repairTurn } from "./conversation/repair.mjs";
 import { knowledgeReply } from "./knowledge.mjs";
@@ -24,6 +25,7 @@ export async function runStructuredAgent(
     conversation = createConversation(),
     db = null,
     callOptions,
+    env = callOptions?.env,
     now = new Date(),
     inventoryNow = now,
     model = "llama3.2:3b",
@@ -32,6 +34,7 @@ export async function runStructuredAgent(
   } = {}
 ) {
   const start = performance.now();
+  const ai = createProvider(env, {model, baseUrl});
   const offerAnswer = await answerOffer(conversation, message, callOptions);
   if (offerAnswer?.response) {
     const { response, transfer } = offerAnswer;
@@ -74,7 +77,7 @@ if (offerAnswer?.recheck) {
 
 } else {
   try {
-    detected = await interpretTasks(message, baseUrl, model, conversation, signal);
+    detected = await interpretTasks(message, baseUrl, model, conversation, signal, ai);
   } catch (error) {
     if (signal?.aborted) throw error;
     detected = { intents: [{ intent: "UNKNOWN" }], source: "UNAVAILABLE" };
@@ -163,8 +166,7 @@ if (detected.clarification) {
     message,
     category: smallTalkType ?? "CASUAL",
     conversation,
-    model,
-    baseUrl,
+    ai,
     signal
   });
 
@@ -226,7 +228,7 @@ if (detected.clarification) {
   const needsRepair = response === ASSIST || (executed.results.length === 0 &&
     routed.clarifications.some(item => item.type === "UNKNOWN_FLAVOR"));
   if (!hasKnowledge && needsRepair && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
-    response = await repairTurn(message, conversation, { baseUrl, model, signal });
+    response = await repairTurn(message, conversation, { ai, signal });
     responseSource = "REPAIR";
   } else if (!smallTalkType) {
     delete conversation.repair;

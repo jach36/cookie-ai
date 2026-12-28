@@ -67,6 +67,8 @@ export default defineConfig(async ({ command }) => {
         inspectorPort: false,
         config: {
           ...localBindingConfig,
+          // Workers AI is remote. Keep local development offline by default.
+          ...(command === "build" ? { ai: { binding: "AI" }, keep_vars: true } : {}),
           ...(command === "serve"
             ? {
                 services: [

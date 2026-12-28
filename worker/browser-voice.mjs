@@ -121,6 +121,7 @@ export async function browserVoice(req, env, data = null) {
 
       if (local && engine === "structured") {
         result = await runStructuredAgent(text, {
+          env,
           conversation: state.conversation,
           db
         });

@@ -61,6 +61,7 @@ export async function generateReply({
   category,
   conversation,
   model = "llama3.2:3b",
+  ai,
   provider = "ollama",
   baseUrl = "http://ollama:11434",
   signal
@@ -71,7 +72,7 @@ export async function generateReply({
   }
   const longShift = /\b(?:long|rough|exhausting) (?:day|shift)|(?:off|done with) work\b/i.test(message);
   try {
-    const generate = getProvider(provider);
+    const generate = ai?.generate ?? getProvider(provider);
 
     const response = await generate({
       model,
@@ -98,7 +99,7 @@ export async function generateReply({
 
     console.error(
         "Conversational generation failed:",
-        error.message
+        error.name
     );
   }
 
