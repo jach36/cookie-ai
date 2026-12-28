@@ -64,3 +64,13 @@ test("ConversationRelay defaults when no voice is configured", () => {
   const twiml = buildConversationRelayTwiml({ PUBLIC_BASE_URL: "https://example.com" });
   assert.doesNotMatch(twiml, /ttsProvider|voice=/);
 });
+
+test("opt-in keywords return the A2P confirmation message", async () => {
+  for (const keyword of ["START", "UNSTOP", "SUBSCRIBE"]) {
+    const response = await handleSmsWebhook(smsRequest(keyword), env, null, { validate: ok });
+    const text = await response.text();
+    assert.match(text, /opted in to text replies/);
+    assert.match(text, /Message and data rates may apply/);
+    assert.match(text, /STOP to opt out/);
+  }
+});
