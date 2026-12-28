@@ -592,7 +592,7 @@ test("Native tools send one verified employee request, excluding cached flavors"
   assert.equal(messages[0].tools.length,5);
   assert.equal(messages[1].tools.length,6);
   assert.equal(messages[1].chat.filter(m=>m.role==="tool").length,3);
-  assert.match(turn.response,/asked the bakery/);
+  assert.match(turn.response,/asked the shop/);
   const request=await findRequest(db,turn.executed.results[0].requestId,NOW);
   assert.equal(request.callId,"native-test");
   assert.deepEqual(request.items,[{flavor:"Chocolate Chip",quantity:3},{flavor:"Peanut Butter",quantity:9}]);

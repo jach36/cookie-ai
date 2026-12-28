@@ -82,14 +82,14 @@ async function spokenHours(day, now = sundayEvening) {
 test("Today's weekday name resolves to today, not an error", async () => {
   assert.equal(
     await spokenHours("Sunday"),
-    "We're closed for today. Today's hours were noon to 5 PM. " +
-      "We open again tomorrow at 10 AM."
+    "We're closed for today — we were open noon to five. " +
+      "We open again tomorrow at ten."
   );
 });
 
 test("Tomorrow and its weekday name give tomorrow's hours", async () => {
   const expected =
-    "Tomorrow, Monday, December 28, our hours are 10 AM to 7 PM Eastern.";
+    "Tomorrow we're open ten to seven.";
 
   assert.equal(await spokenHours("tomorrow"), expected);
   assert.equal(await spokenHours("Monday"), expected);
@@ -100,11 +100,11 @@ test("Tomorrow and its weekday name give tomorrow's hours", async () => {
 test("Future weekdays resolve to their next occurrence", async () => {
   assert.equal(
     await spokenHours("Saturday"),
-    "Saturday, January 2, our hours are 10 AM to 7 PM Eastern."
+    "Saturday we're open ten to seven."
   );
   assert.equal(
     await spokenHours("next Saturday"),
-    "Saturday, January 2, our hours are 10 AM to 7 PM Eastern."
+    "Saturday we're open ten to seven."
   );
 
   const saturday = getBusinessHours("Saturday", sundayEvening);
@@ -116,20 +116,20 @@ test("Future weekdays resolve to their next occurrence", async () => {
 test("Weekend and regular-hours questions are answered", async () => {
   assert.equal(
     await spokenHours("this weekend"),
-    "This weekend: Saturday, January 2, our hours are 10 AM to 7 PM Eastern. " +
-      "Sunday, January 3, our hours are noon to 5 PM Eastern."
+    "This weekend: Saturday we're open ten to seven. " +
+      "Sunday we're open noon to five."
   );
-  assert.match(await spokenHours("next week"), /Regular hours are 10 AM/);
+  assert.match(await spokenHours("next week"), /open ten to seven Monday through Saturday, and noon to five on Sunday/);
 });
 
 test("Unconfirmed holiday hours are named, not guessed", async () => {
   assert.equal(
     await spokenHours("Christmas Day", new Date("2026-12-22T12:00:00-05:00")),
-    "Our Christmas Day hours haven't been confirmed yet."
+    "I don't have our Christmas Day hours confirmed yet."
   );
   assert.equal(
     await spokenHours("New Year's Day"),
-    "Our New Year's Day hours haven't been confirmed yet."
+    "I don't have our New Year's Day hours confirmed yet."
   );
 });
 
@@ -141,6 +141,6 @@ test("An unrecognized day asks which day was meant", async () => {
 test("Opening time is answered before opening", async () => {
   assert.equal(
     await spokenHours("today", new Date("2026-12-28T08:00:00-05:00")),
-    "We're not open yet. We open at 10 AM today and close at 7 PM."
+    "We're not open yet — we open at ten today and close at seven."
   );
 });

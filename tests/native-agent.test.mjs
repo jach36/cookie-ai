@@ -38,7 +38,7 @@ test("Ollama receives tool results, and unsupported facts cannot replace them", 
   });
   assert.deepEqual(sent.map(m=>m.tool_name),["getBusinessHours","getPricing"]);
   assert.ok(sent.every(m=>m.role==="tool"));
-  assert.match(result.response,/7 PM/);
+  assert.match(result.response,/open till 7 tonight/);
   assert.match(result.response,/28 regular/);
   assert.doesNotMatch(result.response,/99|midnight/);
 });
@@ -71,7 +71,8 @@ test("Menu and prepayment are supported, and repeated actions stop", async () =>
   assert.equal(calls,2);
   assert.equal(result.trace.length,2);
   assert.match(result.response,/Snickerdoodles/);
-  assert.match(result.response,/advance payment/);
+  assert.match(result.response,/prepay online/);
+  assert.match(result.response,/no card details over the phone/);
 });
 
 test("Excess tool calls and ungrounded stock claims are rejected", async () => {
@@ -113,6 +114,6 @@ test("Missing quantities and cached inventory do not notify staff", async () => 
 
 test("Tool failures preserve verified information",async()=>{
   const result=await runAgent("hours",{now,complete:mock(toolReply(hours))});
-  assert.match(result.response,/7 PM/);
+  assert.match(result.response,/open till 7 tonight/);
   assert.equal(result.source,"NATIVE_FALLBACK");
 });

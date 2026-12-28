@@ -11,10 +11,12 @@ import {
   selectSmallTalkResponse
 } from "./small-talk.mjs";
 
-import { ASSIST } from "./recovery.mjs";
+import { nextAssist } from "./recovery.mjs";
 
 export function validateReply(response, category) {
-  if (typeof response !== "string" || /[<>*#\[\]()\n]|\p{Extended_Pictographic}|\b(?:we|our|i understand how you feel|as an ai|i can confirm)\b/iu.test(response)) {
+  // "We" and "our" are allowed: Cookie says "I" for herself and
+  // "we" for the bakery, like a person at the counter would.
+  if (typeof response !== "string" || /[<>*#\[\]()\n]|\p{Extended_Pictographic}|\b(?:i understand how you feel|as an ai|i can confirm)\b/iu.test(response)) {
     return false;
   }
 
@@ -108,7 +110,7 @@ export async function generateReply({
       selectSmallTalkResponse(
         category,
         conversation
-      ) ?? ASSIST,
+      ) ?? nextAssist(conversation),
 
     source: "PERSONALITY_FALLBACK"
   };

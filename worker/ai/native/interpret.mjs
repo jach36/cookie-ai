@@ -1,5 +1,7 @@
 import { MENU } from "../../business/menu.mjs";
-import { ASSIST, emptySpeech } from "../conversation/recovery.mjs";
+import { nextAssist, emptySpeech } from "../conversation/recovery.mjs";
+import { flavorNoun } from "../conversation/phrases.mjs";
+import { formatMenuAnswer } from "../conversation/response.mjs";
 import { amountHints } from "./tools.mjs";
 
 // Product knowledge only. Abbreviations are derived from names on the menu.
@@ -33,7 +35,7 @@ export function productReferences(text) {
 
 const qtyPrompt = names => names.length > 1
   ? "About how many of each were you looking for?"
-  : "About how many " + names[0] + " were you looking for?";
+  : "About how many " + flavorNoun(names[0]) + " were you looking for?";
 
 export function prepareTurn(message, conversation) {
   const text = message.toLowerCase().replace(/’/g,"'").trim();
@@ -42,13 +44,20 @@ export function prepareTurn(message, conversation) {
   const names = productReferences(text);
   const current = state.items.map(item => item.flavor);
   const reply = response => ({response, hints, names});
-  if (emptySpeech(text)) return reply(ASSIST);
+  if (conversation.awaitingFullMenu) {
+    delete conversation.awaitingFullMenu;
+    if (/^(?:yes|yeah|yep|sure|please|go ahead|full list|the full list|all of them|the rest|rest|read (?:it|them|the list))\b/.test(text) ||
+        /\bfull list\b/.test(text)) {
+      return reply(formatMenuAnswer(MENU, { full: true }));
+    }
+  }
+  if (emptySpeech(text)) return reply(nextAssist(conversation));
   if (/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/.test(text)) {
     state.items = [];
     state.quantity = undefined;
     state.awaiting = null;
     conversation.history = [];
-    return reply(ASSIST);
+    return reply(nextAssist(conversation));
   }
   if (/\b(?:allerg\w*|gluten|cross.contact|nut.free)\b/.test(text)) {
     return reply("I can’t verify ingredients or cross-contact. Please ask the bakery directly before ordering.");
@@ -82,7 +91,7 @@ export function prepareTurn(message, conversation) {
   }
   if (state.awaiting === "confirm" && /^(?:no|nope|nah)[,.! ]*$/.test(text)) {
     state.items = []; state.awaiting = null;
-    return reply(ASSIST);
+    return reply(nextAssist(conversation));
   }
   if (simple && names.length === 1 && /\bcinnamon\b/.test(text) && !/\bsugar|snickerdoodle/.test(text)) {
     state.items = [{flavor:names[0],quantity:hints.counts.length===1?hints.counts[0]:undefined}];
@@ -134,7 +143,7 @@ export function prepareTurn(message, conversation) {
           return reply("Is that for each flavor, or for one of them?");
         }
         if (!Number.isInteger(quantity) || quantity<1 || quantity>999) return reply("About how many cookies should I check for?");
-        if (!target.length) return reply(ASSIST);
+        if (!target.length) return reply(nextAssist(conversation));
         const items = state.items.map(item=>target.includes(item) ? {...item,quantity} : item);
         const missing = items.filter(i=>!i.quantity);
         if (missing.length) {

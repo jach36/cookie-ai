@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CALL_GREETING } from "../worker/voice/messages.mjs";
+import {
+  generateConversationResponse,
+  formatMenuAnswer,
+  joinResponses,
+  MENU_CHUNK,
+} from "../worker/ai/conversation/response.mjs";
+import { MENU } from "../worker/business/menu.mjs";
+import { ASSIST, nextAssist } from "../worker/ai/conversation/recovery.mjs";
+import { selectSmallTalkResponse } from "../worker/ai/conversation/small-talk.mjs";
+import {
+  getBoundaryResponse,
+  BOUNDARY_STATES,
+} from "../worker/ai/conversation/boundaries.mjs";
+import { validateReply } from "../worker/ai/conversation/generate-reply.mjs";
+import { formatCatalogAnswer } from "../worker/square/catalog.mjs";
+import {
+  handoffNoAnswer,
+  handoffSayVoice,
+} from "../worker/voice/handoff.mjs";
+import { prepareTurn } from "../worker/ai/native/interpret.mjs";
+import handbook from "../worker/business/knowledge.json" with { type: "json" };
+
+test("greeting names Cookie, and a first-turn hi is not greeted twice", () => {
+  assert.equal(
+    CALL_GREETING,
+    "Hi, thanks for calling Iverson Cookies, this is Cookie. " +
+      "What can I do for you?"
+  );
+  const fresh = { history: [] };
+  assert.equal(selectSmallTalkResponse("GREETING", fresh),
+    "What can I do for you?");
+  const later = { history: [{ customer: "hi", assistant: "hi" }] };
+  assert.match(selectSmallTalkResponse("GREETING", later), /^Hi/);
+});
+
+test("menu leads with the classics and gives the full list on request", () => {
+  assert.equal(formatMenuAnswer(MENU), MENU_CHUNK);
+  assert.match(MENU_CHUNK, /classics/);
+  assert.doesNotMatch(MENU_CHUNK, /Macadamia/);
+  const full = formatMenuAnswer(MENU, { full: true });
+  for (const flavor of MENU) assert.ok(full.includes(flavor), flavor);
+
+  const conversation = { history: [] };
+  const reply = generateConversationResponse(
+    { results: [{ type: "GET_MENU", success: true, data: MENU }] },
+    [],
+    conversation
+  );
+  assert.equal(reply, MENU_CHUNK);
+  assert.equal(conversation.awaitingFullMenu, true);
+  const followUp = prepareTurn("yes please", conversation);
+  assert.match(followUp.response, /Macadamia White Chocolate/);
+  assert.equal(conversation.awaitingFullMenu, undefined);
+});
+
+test("recovery and clarification lines rotate instead of repeating", () => {
+  const conversation = {};
+  const lines = [nextAssist(conversation), nextAssist(conversation),
+    nextAssist(conversation)];
+  assert.equal(lines[0], ASSIST);
+  assert.equal(new Set(lines).size, 3);
+
+  const ask = () => generateConversationResponse(
+    { results: [], clarifications: [{ type: "ASK_FLAVOR" }] },
+    [],
+    conversation
+  );
+  assert.notEqual(ask(), ask());
+
+  const quantity = generateConversationResponse(
+    { results: [], clarifications: [
+      { type: "ASK_QUANTITY", flavor: "Chocolate Chip" }] },
+    [],
+    {}
+  );
+  assert.match(quantity, /how many Chocolate Chip cookies/);
+  const snickerdoodles = generateConversationResponse(
+    { results: [], clarifications: [
+      { type: "ASK_QUANTITY", flavor: "Snickerdoodles" }] },
+    [],
+    {}
+  );
+  assert.match(snickerdoodles, /how many Snickerdoodles were/);
+});
+
+test("boundary warning and we/our validation match the bakery voice", () => {
+  assert.equal(
+    getBoundaryResponse(BOUNDARY_STATES.WARNING),
+    "I'm mostly good for cookie questions — anything I can check " +
+      "for you before we wrap up?"
+  );
+  assert.equal(validateReply("We are glad you called.", "CASUAL"), true);
+  assert.equal(validateReply("Our snickerdoodles are popular.", "CASUAL"), true);
+  assert.equal(validateReply("We have seven in stock.", "CASUAL"), false);
+});
+
+test("catalog prices read as a sentence with exact prices", () => {
+  const item = (name, variations) => ({
+    name,
+    variations: variations.map(([label, cents]) => ({
+      name: label, priceCents: cents, currency: "USD",
+    })),
+  });
+  assert.equal(
+    formatCatalogAnswer(item("Party Platter",
+      [["60 cookies", 3500], ["120 cookies", 6500]])),
+    "The party platter's $35 for 60 cookies, or $65 for 120."
+  );
+  assert.equal(
+    formatCatalogAnswer(item("Brownies", [["Box", 1800]])),
+    "The brownies are $18 for the box."
+  );
+  assert.equal(
+    formatCatalogAnswer(item("Monthly Cookie Box",
+      [["3 months", 4800], ["6 months", 9600], ["12 months", 19200]])),
+    "The monthly cookie box's $48 for 3 months, $96 for 6, or $192 for 12."
+  );
+});
+
+test("no-answer line uses today's closing time and Cookie's voice", () => {
+  assert.equal(
+    handoffNoAnswer(new Date("2026-12-28T14:00:00-05:00")),
+    "Sorry, nobody picked up. We're open till seven tonight — " +
+      "try us again in a bit."
+  );
+  assert.match(
+    handoffNoAnswer(new Date("2026-12-27T13:00:00-05:00")),
+    /open till five today/);
+  assert.match(
+    handoffNoAnswer(new Date("2026-12-28T20:00:00-05:00")),
+    /closed for today/);
+
+  assert.equal(handoffSayVoice({}), "Polly.Matthew-Neural");
+  assert.equal(
+    handoffSayVoice({ VOICE_TTS_PROVIDER: "ElevenLabs", VOICE_ID: "abc" }),
+    "Polly.Matthew-Neural");
+  assert.equal(
+    handoffSayVoice({ VOICE_TTS_PROVIDER: "Amazon", VOICE_ID: "Matthew-Neural" }),
+    "Polly.Matthew-Neural");
+  assert.equal(
+    handoffSayVoice({ VOICE_TTS_PROVIDER: "Amazon", VOICE_ID: "Polly.Joanna-Neural" }),
+    "Polly.Joanna-Neural");
+  assert.equal(
+    handoffSayVoice({ VOICE_TTS_PROVIDER: "Google", VOICE_ID: "en-US-Chirp3-HD-Charon" }),
+    "Google.en-US-Chirp3-HD-Charon");
+});
+
+test("multi-intent answers get connectives", () => {
+  assert.equal(
+    joinResponses([
+      "Yep, we're open till 7 tonight.",
+      "Which flavor were you looking for?",
+    ]),
+    "Yep, we're open till 7 tonight. And which flavor were you looking for?"
+  );
+});
+
+test("knowledge answers are first person and keep the facts", () => {
+  const answer = id => handbook.facts.find(fact => fact.id === id).answer;
+  assert.match(answer("location"), /^We're inside Iverson Mall/);
+  assert.match(answer("location"), /3813 Branch Avenue, Temple Hills, Maryland 20748/);
+  assert.match(answer("shipping"), /^Yep, we ship anywhere in the continental US/);
+  assert.match(answer("shipping"), /Alaska, Hawaii, Puerto Rico, P\.O\. boxes, or APO\/FPO/);
+  assert.match(answer("fundraising"), /^We help schools/);
+  assert.match(answer("parties"), /60 cookies for \$35 or 120 for \$65/);
+  assert.match(answer("parties"), /24 hours/);
+  assert.match(answer("parties"), /\$50 for 60 or \$80 for 120/);
+  assert.match(answer("subscription"), /\$48 for three months, \$96 for six, or \$192 for twelve/);
+  assert.match(answer("pickup"), /at least three hours ahead/);
+  // Shared with SMS replies, so the number stays in text-readable form.
+  assert.equal(answer("contact"), "The bakery number is 301-899-2711.");
+});

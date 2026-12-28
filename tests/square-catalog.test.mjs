@@ -126,10 +126,10 @@ test("catalog lookup and spoken answers", () => {
   const [platter] = findCatalogItems(snapshot, "how much is a party platter?");
   assert.equal(platter.name, "Party Platter");
   assert.equal(formatCatalogAnswer(platter),
-    "Party Platter: 60 cookies $35, 120 cookies $65.");
+    "The party platter's $35 for 60 cookies, or $65 for 120.");
   assert.equal(
     catalogAnswerForMessage(snapshot, "How much is the party platter?", MENU),
-    "Party Platter: 60 cookies $35, 120 cookies $65.");
+    "The party platter's $35 for 60 cookies, or $65 for 120.");
   // Generic flavor pricing stays on the in-store path unless pickup/shipping.
   assert.equal(
     catalogAnswerForMessage(snapshot, "How much are chocolate chip cookies?", MENU), null);

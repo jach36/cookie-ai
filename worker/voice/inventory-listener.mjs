@@ -21,6 +21,43 @@ import {
 
 const POLL_INTERVAL = 1000;
 
+// Spoken while the caller waits on staff, so a long check isn't dead air.
+// The 30s line deliberately does not offer a transfer: a "yes" reply would
+// land in the normal prompt path mid-wait with no state tying it to the
+// offer, so it could be misread. The wait itself times out at 45s
+// (INVENTORY_POLICY.requestTimeout) with an apology.
+export const INVENTORY_WAIT_FILLERS = Object.freeze([
+  { delayMs: 12000, text: "Still checking with the team — hang tight." },
+  { delayMs: 30000, text: "Almost there — thanks for your patience." },
+]);
+
+// Schedule wait fillers for one pending request. A filler only speaks while
+// that exact request is still pending and the caller is still just waiting
+// (not mid-turn, not interrupted, call not ended). Returns a cancel function
+// the listener calls when the wait resolves for any reason.
+export function scheduleInventoryWaitFillers({
+  session,
+  socket,
+  requestId,
+  fillers = INVENTORY_WAIT_FILLERS,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+}) {
+  const timers = fillers.map(({ delayMs, text }) =>
+    setTimeoutFn(() => {
+      if (
+        session.state === SESSION_STATES.WAITING_EMPLOYEE &&
+        session.pendingRequestId === requestId &&
+        socket.readyState === 1
+      ) {
+        socket.send(JSON.stringify(createTextMessage(text)));
+        session.lastActivity = Date.now();
+      }
+    }, delayMs)
+  );
+  return () => timers.forEach(timer => clearTimeoutFn(timer));
+}
+
 function delay(milliseconds) {
   return new Promise(resolve => {
     setTimeout(resolve, milliseconds);
@@ -96,9 +133,34 @@ export async function waitForInventoryResponse({
   db,
   session,
   socket,
-  requestId
+  requestId,
+  fillers,
+  pollIntervalMs = POLL_INTERVAL
 }) {
   const startedAt = Date.now();
+  const cancelFillers = scheduleInventoryWaitFillers({
+    session, socket, requestId, fillers
+  });
+
+  try {
+  return await waitForInventoryResult({
+    db, session, socket, requestId, startedAt, pollIntervalMs
+  });
+  } finally {
+    // Resolve, timeout, interrupt-driven state change, or error: no filler
+    // may speak after this wait is over.
+    cancelFillers();
+  }
+}
+
+async function waitForInventoryResult({
+  db,
+  session,
+  socket,
+  requestId,
+  startedAt,
+  pollIntervalMs
+}) {
 
   const deadline =
     startedAt + INVENTORY_POLICY.requestTimeout;
@@ -142,7 +204,7 @@ export async function waitForInventoryResponse({
       request?.status === "PENDING" &&
       !timedOut
     ) {
-      await delay(POLL_INTERVAL);
+      await delay(pollIntervalMs);
       continue;
     }
 

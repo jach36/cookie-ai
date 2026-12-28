@@ -26,7 +26,7 @@
         "gps",
         "zip code of the store"
       ],
-      "answer": "Iverson Cookies is inside Iverson Mall at 3813 Branch Avenue, Temple Hills, Maryland 20748.",
+      "answer": "We're inside Iverson Mall on Branch Ave in Temple Hills — 3813 Branch Avenue, Temple Hills, Maryland 20748.",
       "sources": [
         "faq"
       ]
@@ -46,7 +46,7 @@
         "chipotle",
         "mama lucia"
       ],
-      "answer": "Look for Iverson Cookies near Chipotle and Mama Lucia inside the mall.",
+      "answer": "You'll find us near Chipotle and Mama Lucia inside the mall.",
       "sources": [
         "ownerNotes"
       ]
@@ -60,7 +60,7 @@
         "right cookie shop",
         "is this the great cookie place"
       ],
-      "answer": "Yes, you've reached Iverson Mall Cookies in Temple Hills.",
+      "answer": "Yep, you've reached us — Iverson Cookies in Temple Hills.",
       "sources": [
         "faq"
       ]
@@ -76,7 +76,7 @@
         "family owned",
         "how long have you been open"
       ],
-      "answer": "The family opened the bakery in Temple Hills in 1979.",
+      "answer": "Our family opened the bakery here in Temple Hills in 1979.",
       "sources": [
         "about"
       ]
@@ -99,7 +99,7 @@
         "send a gift",
         "send a package"
       ],
-      "answer": "Yes, we ship cookies anywhere in the continental United States. We can't ship to Alaska, Hawaii, Puerto Rico, P.O. boxes, or APO/FPO addresses. Orders are baked to order and ship within one to two business days, and you can add a gift note at checkout.",
+      "answer": "Yep, we ship anywhere in the continental US — baked to order, out in a day or two. We can't ship to Alaska, Hawaii, Puerto Rico, P.O. boxes, or APO/FPO addresses, and you can add a gift note at checkout.",
       "sources": [
         "shipping"
       ]
@@ -126,7 +126,7 @@
         "platter shipped",
         "platter delivered"
       ],
-      "answer": "Party platters come with 60 or 120 cookies. For pickup they are $35 for 60 and $65 for 120, and they need at least 24 hours' notice. They can also be shipped for $50 for 60 or $80 for 120, plus shipping.",
+      "answer": "Our party platters are 60 cookies for $35 or 120 for $65 for pickup, and we need at least 24 hours' notice. We can ship them too — $50 for 60 or $80 for 120, plus shipping.",
       "sources": [
         "faq",
         "pickup"
@@ -145,7 +145,7 @@
         "school benefit",
         "school fundraiser"
       ],
-      "answer": "The bakery helps schools, teams, religious groups and nonprofits raise money. Email the bakery with your fundraising goal to get started.",
+      "answer": "We help schools, teams, religious groups and nonprofits raise money. Email us with your fundraising goal to get started.",
       "sources": [
         "about"
       ]
@@ -161,7 +161,7 @@
         "monthly plan",
         "renew automatically"
       ],
-      "answer": "The Monthly Cookie Box is $48 for three months, $96 for six months, or $192 for twelve months, plus shipping. Each box has 15 cookies, and the plan does not renew automatically.",
+      "answer": "Our Monthly Cookie Box is $48 for three months, $96 for six, or $192 for twelve, plus shipping. Each box has 15 cookies, and it doesn't renew automatically.",
       "sources": [
         "faq"
       ]
@@ -188,7 +188,7 @@
         "page online",
         "browse your stuff online"
       ],
-      "answer": "You can order at Iverson Cookies dot com.",
+      "answer": "You can order online at iversoncookies.com.",
       "sources": [
         "home"
       ]
@@ -202,7 +202,7 @@
         "known for",
         "recommend"
       ],
-      "answer": "Snickerdoodles are the best seller. Chocolate chip and strawberry shortcake are popular too.",
+      "answer": "Snickerdoodles are our best seller. Chocolate chip and strawberry shortcake are popular too.",
       "sources": [
         "about"
       ]
@@ -216,7 +216,7 @@
         "shipping rates",
         "how much to ship"
       ],
-      "answer": "Shipping cost depends on the destination ZIP code and the order's weight, so enter your ZIP code on the shipping menu to see the exact cost before checkout.",
+      "answer": "It depends on the ZIP code and the order's weight — pop your ZIP into the shipping menu and it'll show the exact cost before checkout.",
       "sources": [
         "shipping"
       ]
@@ -231,7 +231,7 @@
         "hawaii",
         "territories"
       ],
-      "answer": "Online shipping covers the continental United States only. I don't have confirmed shipping for Alaska, Hawaii, U.S. territories, P.O. boxes, APO/FPO addresses, or other countries.",
+      "answer": "We only ship within the continental US. I don't have confirmed shipping for Alaska, Hawaii, U.S. territories, P.O. boxes, APO/FPO addresses, or other countries.",
       "sources": [
         "shipping"
       ]
@@ -253,7 +253,7 @@
         "gift note",
         "gift message"
       ],
-      "answer": "You can include a gift note at checkout.",
+      "answer": "You can add a gift note at checkout.",
       "sources": [
         "faq"
       ]
@@ -271,7 +271,7 @@
         "place a pickup order",
         "pick up my order"
       ],
-      "answer": "Order online at least three hours ahead for pickup at 3813 Branch Avenue in Temple Hills. Party platters need at least 24 hours. Choose your pickup time at checkout and bring your order number.",
+      "answer": "Order online at least three hours ahead and pick up here at 3813 Branch Avenue in Temple Hills. Party platters need at least 24 hours. Choose your pickup time at checkout and bring your order number.",
       "sources": [
         "faq"
       ]
@@ -310,7 +310,7 @@
         "return policy",
         "sales final"
       ],
-      "answer": "Food orders can't be returned. If a shipped order arrives damaged or is lost, report it within 48 hours with photos and the bakery will replace or refund it.",
+      "answer": "Food orders can't be returned. If a shipped order arrives damaged or is lost, report it within 48 hours with photos and we'll replace or refund it.",
       "sources": [
         "shipping"
       ]
@@ -322,7 +322,7 @@
         "strawberry shortcake",
         "m and m cookies"
       ],
-      "answer": "The website lists strawberry shortcake cookies, M and M cookies and mini brownies. That doesn\u2019t confirm what\u2019s on hand today.",
+      "answer": "We've got strawberry shortcake cookies, M and M cookies and mini brownies on the website. That doesn\u2019t confirm what\u2019s on hand today.",
       "sources": [
         "home"
       ]
