@@ -18,6 +18,7 @@ import {
 import {
   generatePickupResponse
 } from "../ai/conversation/pickup-response.mjs";
+import { guardRepeatedResponse } from "../ai/conversation/repeat-guard.mjs";
 
 const POLL_INTERVAL = 1000;
 
@@ -230,6 +231,10 @@ async function waitForInventoryResult({
 
     session.state = SESSION_STATES.SPEAKING;
 
+    reply = guardRepeatedResponse(session.lastSpokenResponse, reply, {
+      orderChannel: session.conversation.orderChannel,
+    });
+    session.lastSpokenResponse = reply;
     captureTurn(session, "cookie", reply);
     socket.send(
       JSON.stringify(

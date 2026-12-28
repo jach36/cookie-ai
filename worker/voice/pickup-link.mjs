@@ -1,5 +1,7 @@
 import { getPricing } from "../business/pricing.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
+import { createPaymentLink, earliestPickup, isPlatter }
+  from "../square/checkout.mjs";
 
 const phone = /^\+[1-9]\d{7,14}$/;
 const yes = /^(?:yes|yeah|yep|sure|please do|send it|text me|yes please|yes send it|yes text me|please send it|connect me)$/i;
@@ -16,7 +18,12 @@ export function callOptions(env = {}, verified = false, from = "") {
   const live = canText && env.PICKUP_MODE === "live" &&
     env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID && env.SQUARE_PICKUP_ITEMS;
   const website = env.PICKUP_MODE !== "off" && env.PICKUP_MODE !== "live";
-  return { env, from, website, mode: canText && env.PICKUP_MODE === "website" ? "live" : live ? "live" : demo && env.PICKUP_MODE !== "off" ? "demo" : "off",
+  // Specific-order checkout links need texting + Square; they work in
+  // website mode too, using catalog-snapshot variation IDs instead of
+  // the hand-configured SQUARE_PICKUP_ITEMS map.
+  const checkout = canText && env.PICKUP_MODE !== "off" &&
+    Boolean(env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID);
+  return { env, from, website, checkout, mode: canText && env.PICKUP_MODE === "website" ? "live" : live ? "live" : demo && env.PICKUP_MODE !== "off" ? "demo" : "off",
     transfer: verified && env.ALLOW_UNSIGNED_TRIAL_CALLS !== "true" && phone.test(env.AGENT_PHONE_NUMBER) ? env.AGENT_PHONE_NUMBER : null };
 }
 
@@ -28,6 +35,84 @@ function hasVariation(options, flavor, quantity) {
 function offerWebsite(conversation, options) {
   conversation.offer = {kind:"website", mode:options.mode, expires:Date.now()+90000};
   return (options.mode === "demo" ? "This is a demo. " : "") + websiteQuestion;
+}
+
+// Short link offer for the order flow: one question, and a yes runs
+// the existing consent/send path in answerOffer. Returns null when
+// this line cannot text, so callers do not promise a text.
+export function offerWebsiteLink(conversation, options, channel = "pickup") {
+  if (!options?.website || options.mode === "off") return null;
+  conversation.offer = {
+    kind: "website", mode: options.mode, channel,
+    expires: Date.now() + 90000,
+  };
+  return (options.mode === "demo" ? "This is a demo. " : "") +
+    `Want me to text you the ${channel} link?`;
+}
+
+const channelLinkText = channel =>
+  channel === "pickup"
+    ? "Iverson Cookies pickup: https://iversoncookies.com/?mode=pickup#shop Reply STOP to opt out."
+    : channel === "shipping"
+      ? "Iverson Cookies shipping: https://iversoncookies.com/?mode=ship#shop Reply STOP to opt out."
+      : websiteText;
+
+// Confirm a specific order, then ask consent to text its Square
+// checkout link: "12 Snickerdoodles for pickup, $10. Want me to text
+// you a checkout link?" Nothing is created or sent until a yes.
+// Returns null when this line cannot text a checkout link.
+export function offerCheckoutLink(conversation, options, order, now = new Date()) {
+  if (!options?.checkout || options.mode === "off") return null;
+  const session = conversation.callId ?? conversation.createdAt ?? "session";
+  conversation.offer = {
+    kind: "checkout", mode: options.mode, order,
+    readyLabel: earliestPickup(now, { platter: isPlatter(order.item) }).label,
+    // One link per session + cart: a repeated yes (or a Square retry)
+    // reuses this key, so Square returns the same link.
+    idempotencyKey:
+      `cookie-checkout-${session}-${order.variation.id}-${order.lineQuantity}`,
+    expires: Date.now() + 180000,
+  };
+  return `${order.summary}. Want me to text you a checkout link?`;
+}
+
+async function sendCheckoutLink(conversation, offer, options) {
+  const { order } = offer;
+  const platter = isPlatter(order.item);
+  const ready = { label: offer.readyLabel ??
+    earliestPickup(new Date(), { platter }).label };
+  conversation.lastCheckout = {
+    idempotencyKey: offer.idempotencyKey, summary: order.summary,
+    sentAt: Date.now(),
+  };
+  let url;
+  try {
+    url = await createPaymentLink(options.env, {
+      ...order, phone: options.from, idempotencyKey: offer.idempotencyKey,
+    });
+  } catch (error) {
+    console.error("Square checkout link failed", error?.message);
+    // Honest fallback: text the pickup website instead of the
+    // loaded checkout, and say so.
+    try {
+      await sendSms(options, channelLinkText("pickup"));
+      return "I couldn't make that checkout link, so I texted you " +
+        "the pickup website instead — you can order there.";
+    } catch {
+      return websiteFailure;
+    }
+  }
+  const body = `Iverson Cookies: ${order.summary} — review and pay: ${url} ` +
+    `Ready for pickup ${ready.label} if you pay now ` +
+    (platter ? "(allow 24 hours). " : "(allow 3 business hours). ") +
+    "Reply STOP to opt out.";
+  try {
+    await sendSms(options, body);
+  } catch {
+    return websiteFailure;
+  }
+  return `I've texted you the checkout link. Pay there and it'll be ` +
+    `ready for pickup ${ready.label}.`;
 }
 
 export function offerPickup(request, conversation, now, options) {
@@ -104,23 +189,60 @@ async function sendSms({env, from}, body) {
   });
   if (!sms.ok || !(await sms.json()).sid) throw new Error("SMS request failed");
   if (body === websiteText) return "I've requested a text with the website link.";
+  if (body === channelLinkText("pickup")) return "I've requested a text with the pickup link.";
+  if (body === channelLinkText("shipping")) return "I've requested a text with the shipping link.";
   return "I've requested the text. Please review the order before paying. The link alone doesn't reserve anything.";
 }
 
 export async function answerOffer(conversation, message, options) {
   const offer = conversation.offer;
   const wantsText = /\b(?:text (?:me|the link|the website)|text it|text that|text message|sms|send (?:me )?(?:a |the )?(?:text|link|website link|payment link))\b/i.test(message);
-  if (options?.website && options.mode !== "off" && wantsText && !/don't|dont|do not|never|other number|\d/i.test(message)) {
+  if (!offer && options?.website && options.mode !== "off" && wantsText && !/don't|dont|do not|never|other number|\d/i.test(message)) {
     return {response:offerWebsite(conversation, options)};
   }
   if (!offer) {
+    // Duplicate yes after a checkout link was already texted: never
+    // create or send a second one.
+    const last = conversation.lastCheckout;
+    const plain = message.trim().replace(/[,.!?]/g, "");
+    if (last && Date.now() - last.sentAt < 600000 &&
+        (yes.test(plain) || wantsText)) {
+      return { response: "Already sent — check your texts for the checkout link." };
+    }
     if (!wantsText) return null;
     return { response: options?.mode === "live"
       ? "I need a confirmed pickup package before I can text a link. Which cookies did you want?"
       : "I can't send real texts on this line. You can order at Iverson Cookies dot com." };
   }
   const text = message.trim().replace(/[,.!?]/g, "").replace(/\s+/g, " ");
+  if (offer.kind === "checkout") {
+    if (no.test(text)) {
+      delete conversation.offer;
+      return {response:"No problem. I won't text you."};
+    }
+    if (!yes.test(text) && !wantsText) return null;
+    delete conversation.offer;
+    if (!options?.checkout || offer.mode !== options.mode ||
+        Date.now() >= offer.expires) {
+      return {response:"That checkout offer expired. Tell me the order again and I'll set it up."};
+    }
+    if (offer.mode === "demo") {
+      return {response:"In this demo, no text was sent and nothing was reserved."};
+    }
+    return {response: await sendCheckoutLink(conversation, offer, options)};
+  }
   if (offer.kind === "website") {
+    // Caller repeats their channel ("Pickup.") instead of yes/no:
+    // they are still waiting for the next step. Keep the offer open
+    // and re-ask shortly; the repeat guard varies it further.
+    const repeatedChannel = /^(?:okay |ok )?(?:pick ?up|pickup)$/i.test(text) ? "pickup"
+      : /^(?:okay |ok )?(?:ship|shipping|shipped)$/i.test(text) ? "shipping" : null;
+    if (repeatedChannel && offer.channel) {
+      offer.channel = repeatedChannel;
+      offer.expires = Date.now() + 90000;
+      conversation.orderChannel = repeatedChannel;
+      return {response:`Want me to text you the ${repeatedChannel} link?`};
+    }
     delete conversation.offer;
     if (no.test(text)) return {response:"No problem. I won't text you."};
     if (!/^(?:yes|yes please|yeah|yep|sure|please do|send it|yes send it|please send it)$/i.test(text)) return null;
@@ -128,7 +250,7 @@ export async function answerOffer(conversation, message, options) {
       return {response:"The website is Iverson Cookies dot com."};
     if (offer.mode === "demo") return {response:"In this demo, no text was sent. The link is Iverson Cookies dot com."};
     if (options.mode !== "live") return {response:websiteFailure};
-    try { return {response:await sendSms(options, websiteText)}; }
+    try { return {response:await sendSms(options, channelLinkText(offer.channel))}; }
     catch { return {response:websiteFailure}; }
   }
   if (offer.kind === "resize") {

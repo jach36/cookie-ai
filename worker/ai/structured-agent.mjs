@@ -1,5 +1,13 @@
 import { createProvider } from "./providers/provider.mjs";
-import { answerOffer } from "../voice/pickup-link.mjs";
+import {
+  answerOffer, offerCheckoutLink, offerWebsiteLink,
+} from "../voice/pickup-link.mjs";
+import { hoursRangeAnswer } from "../business/hours.mjs";
+import {
+  formatPrice, looksLikeOrder, makeReadyOrder, orderChannel,
+  parseOrderRequest, parseQuantity,
+} from "../square/checkout.mjs";
+import { guardRepeatedResponse } from "./conversation/repeat-guard.mjs";
 import { repairTurn } from "./conversation/repair.mjs";
 import { knowledgeReply } from "./knowledge.mjs";
 import { interpretTasks } from "./intent/tasks.mjs";
@@ -23,6 +31,190 @@ import {
   BOUNDARY_STATES
 } from "./conversation/boundaries.mjs";
 
+// "How do I order?" is a next-step question, not a request for every
+// pickup/shipping rule. Ask the channel once, then give the short
+// answer plus a link-text offer. Detail (notice periods, address,
+// order numbers) is answered only when asked.
+const ORDER_HOW_TO =
+  /\b(?:how (?:do|can|would) i (?:place )?(?:an )?order|how to order|place an order|place my order|ordering online|order online|can i order online)\b/i;
+const CHANNEL_ONLY = /^(?:okay[.! ]+|ok[.! ]+)?(?:pick ?up|pickup|ship|shipping|shipped)[.! ]*$/i;
+
+function orderChannelIn(message) {
+  if (/\bpick ?up\b/i.test(message)) return "pickup";
+  if (/\bship(?:ping|ped)?\b/i.test(message)) return "shipping";
+  return null;
+}
+
+function orderFlowReply(message, conversation, callOptions) {
+  const channel = orderChannelIn(message);
+  const asksHow = ORDER_HOW_TO.test(message);
+  const answeringChannel = conversation.awaitingOrderChannel && channel;
+  const repeatingChannel = conversation.orderChannel && CHANNEL_ONLY.test(message.trim());
+
+  if (!asksHow && !answeringChannel && !repeatingChannel) {
+    if (conversation.awaitingOrderChannel && !channel) {
+      delete conversation.awaitingOrderChannel;
+    }
+    return null;
+  }
+
+  if (!channel) {
+    conversation.awaitingOrderChannel = true;
+    return "You can order online for pickup or shipping. Which would you like?";
+  }
+
+  delete conversation.awaitingOrderChannel;
+  conversation.orderChannel = channel;
+  const base = channel === "pickup"
+    ? "Order online at iversoncookies.com, at least three hours ahead."
+    : "Order online at iversoncookies.com for shipping.";
+  const offer = offerWebsiteLink(conversation, callOptions, channel);
+  return offer ? `${base} ${offer}` : base;
+}
+
+// "What are your hours?" gets the full range for the day asked —
+// "We're open 10 AM to 7 PM today." — never just the closing time.
+// Only sole-topic hours questions take this path; "how late are you
+// open?" and multi-part questions keep their existing answers.
+function hoursRangeReply(message, now) {
+  const text = message.toLowerCase().trim();
+  if (!/\bhours\b/.test(text)) return null;
+  if (/\b(menu|flavou?rs?|price|cost|order|pick ?up|ship|cookies?|platter|address|where)\b/.test(text)) {
+    return null;
+  }
+  if (text.split(/\s+/).length > 9) return null;
+  const day =
+    text.match(/\b(next weekend|this weekend|weekend|next week|regular hours)\b/)?.[1] ??
+    text.match(/\b(christmas eve|christmas day|christmas|new year's eve|new years eve|new year's day|new years day|new year|independence day|fourth of july|july fourth)\b/)?.[1] ??
+    text.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s+\d{4})?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0] ??
+    (() => {
+      const weekday = text.match(
+        /\b(next|this)?\s*(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/);
+      if (!weekday) return "today";
+      if (/^(today|tomorrow)$/.test(weekday[2])) return weekday[2];
+      const name = weekday[2][0].toUpperCase() + weekday[2].slice(1);
+      return weekday[1] ? `${weekday[1]} ${name}` : name;
+    })();
+  return hoursRangeAnswer(day, now);
+}
+
+// Specific-order checkout: "12 snickerdoodles for pickup" confirms
+// item/quantity/price from the catalog snapshot and offers to text a
+// Square checkout link with that exact variation loaded. Ambiguity
+// gets one short question; no match falls back to the website link.
+async function checkoutOrderReply(message, conversation, callOptions, snapshot, now) {
+  const pending = conversation.pendingCheckout;
+  let parsed = null;
+
+  if (pending) {
+    if (/^(?:cancel|never ?mind|forget it|no|no thanks)[.! ]*$/i.test(message.trim())) {
+      delete conversation.pendingCheckout;
+      return "No problem — nothing ordered.";
+    }
+    const item = snapshot.items.find((i) => i.id === pending.itemId);
+    if (!item) {
+      delete conversation.pendingCheckout;
+    } else if (pending.options) {
+      const words = message.toLowerCase();
+      const scored = pending.options.map((option, index) => {
+        const nameWords = (option.variation.name ?? "").toLowerCase()
+          .replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean);
+        let score = nameWords.filter((w) => words.includes(w)).length;
+        if (words.includes(formatPrice(
+          option.variation.priceCents * option.lineQuantity).slice(1))) score += 2;
+        if (index === 0 && /\bfirst\b/.test(words)) score += 2;
+        if (index === 1 && /\bsecond\b/.test(words)) score += 2;
+        return { option, score };
+      }).sort((a, b) => b.score - a.score);
+      const choice = scored[0].score > 0 && scored[0].score > (scored[1]?.score ?? 0)
+        ? scored[0].option : null;
+      if (!choice) {
+        return `Which one — ${pending.options.map((o) =>
+          `${o.variation.name} for ${formatPrice(o.variation.priceCents * o.lineQuantity)}`
+        ).join(", or ")}?`;
+      }
+      delete conversation.pendingCheckout;
+      parsed = makeReadyOrder(item, pending.quantity, "pickup", choice);
+    } else {
+      const channel = orderChannel(message) ?? pending.channel;
+      const quantity = parseQuantity(message) ?? pending.quantity;
+      if (channel === "shipping") {
+        delete conversation.pendingCheckout;
+        parsed = { kind: "shipping", item, quantity };
+      } else if (!channel) {
+        return "Pickup or shipping?";
+      } else if (!quantity) {
+        return `How many ${item.name} were you thinking?`;
+      } else {
+        delete conversation.pendingCheckout;
+        parsed = parseOrderRequest(snapshot,
+          `${quantity} ${item.name} for ${channel}`);
+      }
+    }
+  }
+
+  if (!parsed) {
+    if (!looksLikeOrder(message)) return null;
+    parsed = parseOrderRequest(snapshot, message);
+    // Only take over when the order is specific enough; vague wants
+    // ("I want some snickerdoodles") keep the inventory flow.
+    const specific = ["ready", "ambiguous", "shipping"].includes(parsed.kind) ||
+      (parsed.kind === "need-channel" && parsed.quantity) ||
+      (parsed.kind === "need-quantity" && parsed.channel) ||
+      (parsed.kind === "no-match" && parsed.quantity && parsed.channel);
+    if (!specific) return null;
+  }
+
+  switch (parsed.kind) {
+    case "ready": {
+      const offer = offerCheckoutLink(conversation, callOptions, parsed, now);
+      if (offer) return offer;
+      const website = offerWebsiteLink(conversation, callOptions, "pickup");
+      return website
+        ? `${parsed.summary}. Order at iversoncookies.com. ${website}`
+        : `${parsed.summary}. You can order at iversoncookies.com.`;
+    }
+    case "ambiguous": {
+      conversation.pendingCheckout = {
+        itemId: parsed.item.id, quantity: parsed.quantity,
+        channel: parsed.channel, options: parsed.options,
+      };
+      return `For ${parsed.quantity} ${parsed.item.name}, did you mean ` +
+        parsed.options.map((o) =>
+          `${o.variation.name} for ${formatPrice(o.variation.priceCents * o.lineQuantity)}`
+        ).join(", or ") + "?";
+    }
+    case "need-channel":
+      conversation.pendingCheckout = {
+        itemId: parsed.item.id, quantity: parsed.quantity, channel: null,
+      };
+      return "Pickup or shipping?";
+    case "need-quantity":
+      conversation.pendingCheckout = {
+        itemId: parsed.item.id, quantity: null, channel: parsed.channel,
+      };
+      return `How many ${parsed.item.name} were you thinking?`;
+    case "shipping": {
+      const website = offerWebsiteLink(conversation, callOptions, "shipping");
+      const base = "For shipping, order on the website so shipping " +
+        "calculates right.";
+      return website ? `${base} ${website}` : `${base} It's iversoncookies.com.`;
+    }
+    case "no-match": {
+      const website = offerWebsiteLink(
+        conversation, callOptions, parsed.channel ?? "pickup");
+      const base = parsed.item
+        ? `I can't set that exact order up by text. ` +
+          `You can order ${parsed.item.name} at iversoncookies.com.`
+        : "I couldn't find that on the menu. " +
+          "You can see everything at iversoncookies.com.";
+      return website ? `${base} ${website}` : base;
+    }
+    default:
+      return null;
+  }
+}
+
 export async function runStructuredAgent(
   message,
   {
@@ -41,22 +233,69 @@ export async function runStructuredAgent(
 ) {
   const start = performance.now();
   const ai = createProvider(env, {model, baseUrl});
+
+  // Every response leaves through here: never repeat the previous
+  // Cookie turn verbatim, and keep history/lastResponse in sync.
+  const finish = (result) => {
+    const response = guardRepeatedResponse(
+      conversation.lastResponse, result.response,
+      { message, orderChannel: conversation.orderChannel });
+    conversation.lastResponse = response;
+    conversation.history = [...conversation.history,
+      { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
+    conversation.updatedAt = now.getTime();
+    const milliseconds = Math.round(performance.now() - start);
+    return { ...result, message, response,
+      latency: { milliseconds, seconds: milliseconds / 1000 } };
+  };
+
   const offerAnswer = await answerOffer(conversation, message, callOptions);
   if (offerAnswer?.response) {
-    const { response, transfer } = offerAnswer;
-    conversation.lastResponse = response;
-    conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
-    return { message, response, transfer, source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
-      executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+    return finish({ response: offerAnswer.response, transfer: offerAnswer.transfer,
+      source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
+      executed: { results: [] } });
+  }
+  const hoursReply = hoursRangeReply(message, now);
+  if (hoursReply) {
+    return finish({ response: hoursReply, source: "CONTEXT",
+      responseSource: "HOURS", boundaryState: "NORMAL",
+      executed: { results: [] } });
+  }
+  // Specific-order checkout links, from the catalog snapshot only.
+  if (db && env?.SQUARE_ACCESS_TOKEN &&
+      (conversation.pendingCheckout || looksLikeOrder(message))) {
+    try {
+      const snapshot = await getCatalog(db);
+      if (!snapshot) {
+        const sync = (catalogDeps?.syncCatalog ?? syncCatalog)(
+          env, db, "lazy", catalogDeps ?? {})
+          .catch((error) => console.error("Square catalog lazy sync failed", error));
+        if (ctx?.waitUntil) ctx.waitUntil(sync);
+      } else {
+        const checkoutReply = await checkoutOrderReply(
+          message, conversation, callOptions, snapshot, now);
+        if (checkoutReply) {
+          return finish({ response: checkoutReply, source: "CATALOG",
+            responseSource: "CHECKOUT", boundaryState: "NORMAL",
+            executed: { results: [] } });
+        }
+      }
+    } catch (error) {
+      console.error("Square checkout lookup failed", error);
+    }
+  }
+  const orderReply = orderFlowReply(message, conversation, callOptions);
+  if (orderReply) {
+    return finish({ response: orderReply, source: "CONTEXT",
+      responseSource: "ORDER", boundaryState: "NORMAL",
+      executed: { results: [] } });
   }
   if (conversation.awaitingFullMenu) {
     delete conversation.awaitingFullMenu;
     if (/^(?:yes|yeah|yep|sure|please|go ahead|full list|the full list|all of them|the rest|rest)\b/i.test(message.trim()) || /\bfull list\b/i.test(message)) {
       const response = formatMenuAnswer(MENU, { full: true });
-      conversation.lastResponse = response;
-      conversation.history = [...conversation.history, { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
-      return { message, response, source: "CONTEXT", responseSource: "MENU", boundaryState: "NORMAL",
-        executed: { results: [] }, latency: { milliseconds: Math.round(performance.now() - start) } };
+      return finish({ response, source: "CONTEXT", responseSource: "MENU",
+        boundaryState: "NORMAL", executed: { results: [] } });
     }
   }
   // Deterministic Square catalog answers: no model call, no live fetch.
@@ -73,13 +312,9 @@ export async function runStructuredAgent(
       } else {
         const catalogAnswer = catalogAnswerForMessage(snapshot, message, MENU);
         if (catalogAnswer) {
-          conversation.lastResponse = catalogAnswer;
-          conversation.history = [...conversation.history,
-            { customer: message, assistant: catalogAnswer, timestamp: now.getTime() }].slice(-6);
-          return { message, response: catalogAnswer, source: "CATALOG",
+          return finish({ response: catalogAnswer, source: "CATALOG",
             responseSource: "CATALOG", boundaryState: "NORMAL",
-            executed: { results: [] },
-            latency: { milliseconds: Math.round(performance.now() - start) } };
+            executed: { results: [] } });
         }
       }
     } catch (error) {
@@ -286,24 +521,7 @@ if (detected.clarification) {
     responseSource = other ? "KNOWLEDGE_AND_TOOLS" : "KNOWLEDGE";
   }
 
-  conversation.history.push({
-    customer: message,
-    assistant: response,
-    timestamp: now.getTime()
-  });
-
-  conversation.history =
-    conversation.history.slice(-6);
-
-  conversation.lastResponse = response;
-  conversation.updatedAt = now.getTime();
-
-  const milliseconds = Math.round(
-    performance.now() - start
-  );
-
-  return {
-    message,
+  return finish({
     detected,
     routed,
     executed,
@@ -312,9 +530,5 @@ if (detected.clarification) {
     responseSource,
     boundaryState,
     smallTalkCount: conversation.smallTalkCount,
-    latency: {
-      milliseconds,
-      seconds: milliseconds / 1000
-    }
-  };
+  });
 }

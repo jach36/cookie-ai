@@ -7,6 +7,7 @@ import { buildConfirmedReply } from "./inventory-listener.mjs";
 import { HANDOFF_NO_ANSWER } from "./handoff.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
 import { captureConversation } from "../training/capture.mjs";
+import { guardRepeatedResponse } from "../ai/conversation/repeat-guard.mjs";
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const say = text => text ? '<Say voice="Polly.Matthew-Neural">' + escape(text) + '</Say>' : "";
@@ -42,7 +43,18 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
   const captureTurn = (role, text) => {
     if (text?.trim()) state.capture.transcript.push({ role, text: text.trim(), at: Date.now() });
   };
-  const finishCapture = text => { captureTurn("cookie", text); saveCapture(); return xml(say(text) + "<Hangup/>"); };
+  // Session-level anti-repeat: state persists across gather hops, so
+  // the last spoken line is available on every turn.
+  const guard = (text, message) => {
+    if (!text?.trim()) return text;
+    const guarded = guardRepeatedResponse(state.lastSpokenResponse, text, {
+      message, orderChannel: state.conversation.orderChannel,
+    });
+    state.lastSpokenResponse = guarded;
+    state.conversation.lastResponse = guarded;
+    return guarded;
+  };
+  const finishCapture = text => { text = guard(text); captureTurn("cookie", text); saveCapture(); return xml(say(text) + "<Hangup/>"); };
   let captureSaved = false;
   const saveCapture = () => {
     if (captureSaved) return;
@@ -69,7 +81,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
   }
 
-  if (!key) { captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
+  if (!key) { state.lastSpokenResponse = CALL_GREETING; captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
 
   if (state.requestId) {
     const request = await findRequest(db, state.requestId);
@@ -80,10 +92,9 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
       await cancelRequest(db, state.requestId);
     }
     delete state.requestId;
-    const reply = request.status === "COMPLETED"
+    const reply = guard(request.status === "COMPLETED"
       ? buildConfirmedReply(request, state.conversation, businessNow, options)
-      : timeout;
-    state.conversation.lastResponse = reply;
+      : timeout);
     captureTurn("cookie", reply);
     return next(reply);
   }
@@ -95,7 +106,8 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
         getBusinessStatus(businessNow).isOpen) {
       state.capture.flags.transferRequested = true;
       state.capture.flags.transferred = true;
-      captureTurn("cookie", turn.directTransfer ? CONNECTING : turn.text);
+      state.lastSpokenResponse = turn.directTransfer ? CONNECTING : turn.text;
+      captureTurn("cookie", state.lastSpokenResponse);
       saveCapture();
       const dialAction = endpoint.replace(/\/voice\/[^/]+$/, "/voice/dial-result/") +
         endpoint.split("/voice/")[1];
@@ -111,6 +123,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     }
     if (turn.transfer || turn.directTransfer) state.capture.flags.transferRequested = true;
     if (turn.end) { state.capture.flags.resolved = true; return finishCapture(turn.text); }
+    turn = { ...turn, text: guard(turn.text) };
     captureTurn("cookie", turn.text);
     if (turn.requestId) {
       state.requestId = turn.requestId;

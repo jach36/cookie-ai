@@ -196,10 +196,23 @@ function spokenPrice(cents, currency = "USD") {
 
 // Speak catalog prices as a sentence, not a label list:
 // "The party platter's $35 for 60 cookies, or $65 for 120."
-export function formatCatalogAnswer(item) {
+// Brevity: a caller who named a size gets only that size's price, and
+// an item with many options gets its starting price plus a pointer to
+// the website instead of every possibility read aloud.
+export function formatCatalogAnswer(item, { message = "" } = {}) {
   if (!item?.name) return null;
-  const priced = (item.variations ?? []).filter((v) => Number.isFinite(v.priceCents));
-  if (!priced.length) return null;
+  const allPriced = (item.variations ?? []).filter((v) => Number.isFinite(v.priceCents));
+  if (!allPriced.length) return null;
+
+  const askedNumbers = new Set(
+    (String(message).match(/\d+/g) ?? []).map(Number));
+  const specific = askedNumbers.size
+    ? allPriced.filter((v) => {
+        const labelNumbers = (v.name ?? "").match(/\d+/g)?.map(Number) ?? [];
+        return labelNumbers.some((n) => askedNumbers.has(n));
+      })
+    : [];
+  const priced = specific.length ? specific : allPriced;
 
   // Spoken subject: sentence case does not matter to a caller, and
   // "The party platter's" reads better than title case.
@@ -228,14 +241,26 @@ export function formatCatalogAnswer(item) {
     return `${price} for ${label.charAt(0).toLowerCase() + label.slice(1)}`;
   };
 
-  const parts = priced.slice(0, 4).map(part);
+  if (priced.length > 2) {
+    const cheapest = [...priced].sort((a, b) => a.priceCents - b.priceCents)[0];
+    return `${subject} ${plural ? "start" : "starts"} at ${part(cheapest)}. ` +
+      "The other options are on the website.";
+  }
+
+  const parts = priced.map(part);
   const listed = parts.length === 1
     ? parts[0]
-    : parts.length === 2
-      ? `${parts[0]}, or ${parts[1]}`
-      : new Intl.ListFormat("en", { style: "long", type: "disjunction" })
-          .format(parts);
-  return `${subject}${verb === "'s" ? verb : " " + verb} ${listed}.`;
+    : `${parts[0]}, or ${parts[1]}`;
+  const answer = `${subject}${verb === "'s" ? verb : " " + verb} ${listed}.`;
+
+  // Catalog prices are the pickup/online list; do not present them as
+  // shipped prices when the caller asked about shipping.
+  if (/\bship(?:ping|ped)?\b/i.test(message) &&
+      !/\bship/i.test(`${item.name} ${(item.categories ?? []).join(" ")}`)) {
+    return `For pickup, ${answer.charAt(0).toLowerCase() + answer.slice(1)} ` +
+      "Shipping prices are on the website.";
+  }
+  return answer;
 }
 
 const PRICE_QUESTION =
@@ -260,5 +285,5 @@ export function catalogAnswerForMessage(snapshot, message, genericFlavors = []) 
     .join(" ");
   const isGenericFlavor = generic.has(itemKey);
   if (isGenericFlavor && !FULFILLMENT_WORDS.test(message)) return null;
-  return formatCatalogAnswer(item);
+  return formatCatalogAnswer(item, { message });
 }

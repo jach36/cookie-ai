@@ -5,6 +5,7 @@ import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { waitForInventoryResponse } from "./inventory-listener.mjs";
 import { cancelRequest } from "../inventory/requests/repository.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
+import { guardRepeatedResponse } from "../ai/conversation/repeat-guard.mjs";
 
 export const CONNECTING = "Sure thing — connecting you to the shop now, one moment.";
 const CANT_TRANSFER = "I can't transfer this call right now.";
@@ -138,6 +139,7 @@ function handleSetup(event, session, socket) {
     caller: event.from ?? null, startedAt: Date.now(),
     transcript: [], flags: {},
   };
+  session.lastSpokenResponse = CALL_GREETING;
   captureTurn(session, "cookie", CALL_GREETING);
 
   if (session.simulator && event.simulationTime) {
@@ -357,6 +359,13 @@ async function handlePrompt(event, session, socket, db) {
     if (result.executed.results.some(item => item.endCall)) {
       captureFlag(session, "resolved");
     }
+    // Session-level guard: transfer copy and other spoken rewrites
+    // must not repeat the previous Cookie turn either.
+    spoken = guardRepeatedResponse(session.lastSpokenResponse, spoken, {
+      message, orderChannel: session.conversation.orderChannel,
+    });
+    session.lastSpokenResponse = spoken;
+    session.conversation.lastResponse = spoken;
     captureTurn(session, "cookie", spoken);
 
     // Send Cookie's response

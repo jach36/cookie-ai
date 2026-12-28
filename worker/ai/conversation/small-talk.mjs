@@ -50,11 +50,12 @@ export function selectSmallTalkResponse(
   type,
   conversation = {}
 ) {
-  // The call greeting already said hello and asked what Cookie can
-  // do, so a first-turn "hi" should not get a second full greeting.
-  // An empty history means this is the first turn of the call.
+  // The call greeting already said hello and asked "What can I do
+  // for you?", so a first-turn "hey" gets a short, different prompt
+  // instead of the same question again. An empty history means this
+  // is the first turn of the call.
   if (type === "GREETING" && !conversation.history?.length) {
-    conversation.lastSmallTalkResponse = "What can I do for you?";
+    conversation.lastSmallTalkResponse = "Hey! What are you looking for?";
     return conversation.lastSmallTalkResponse;
   }
 
