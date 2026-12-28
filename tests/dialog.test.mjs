@@ -9,3 +9,7 @@ assert.match(chat('what are your hours','what about Sunday').reply,/noon/)
 assert.match(chat('can I pay').reply,/cannot/)
 assert.equal(turn('actually make it three',{last:{flavor:'Snickerdoodles',qty:2,dollars:0}},true).question.qty,3)
 console.log('dialog tests passed')
+
+assert.deepEqual(chat('snickerdoodles and chocolate chip','how are you doing','seven of each').question.items.map(i=>i.qty),[7,7])
+assert.deepEqual(chat('seven snickerdoodles and fourteen chocolate chip').question.items.map(i=>i.qty),[7,14])
+assert.equal(chat('choco','two').question.flavor,'Chocolate chip cookies')

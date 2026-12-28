@@ -1,0 +1,116 @@
+import { speechHints } from "../ai/intent/speech.mjs";
+import { CALL_GREETING } from "./messages.mjs";
+import { runStructuredAgent } from "../ai/structured-agent.mjs";
+import { createConversation } from "../ai/conversation/memory.mjs";
+import { cancelRequest, findRequest } from "../inventory/requests/repository.mjs";
+import { buildConfirmedReply } from "./inventory-listener.mjs";
+
+const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const say = text => text ? '<Say voice="Polly.Joanna">' + escape(text) + '</Say>' : "";
+const xml = body => new Response("<Response>" + body + "</Response>", {
+  headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" }
+});
+const finish = text => xml(say(text) + "<Hangup/>");
+const goodbye = "Thanks for calling Iverson Cookies. Goodbye!";
+const timeout = "I'm sorry, I couldn't confirm that in time. Please try again later.";
+const maxHops = 10;
+
+export async function handleGather({ options, db, data, key, ctx, businessNow = new Date(), endpoint }) {
+  const callId = data.get("CallSid");
+  if (!callId) return new Response("Missing CallSid", { status: 400 });
+
+  // Only consume a step once, and only for the call that created it.
+  const take = (id, kind) => db.prepare(
+    "DELETE FROM checks WHERE id=? AND result=? AND expires>? AND json_extract(payload,'$.callId')=? RETURNING payload"
+  ).bind(id, kind, Date.now(), callId).first();
+  const save = (id, kind, payload) => db.prepare(
+    "INSERT INTO checks (id,payload,expires,result) VALUES(?,?,?,?)"
+  ).bind(id, JSON.stringify({ callId, ...payload }), Date.now() + 90000, kind).run();
+
+  const row = key && await take(key, "gather");
+  if (key && !row) return finish("Sorry, that session has expired. Please call again.");
+  const state = row ? JSON.parse(row.payload) : { conversation: { ...createConversation(), callId }, hops: 0 };
+
+  async function next(text, pause = 0) {
+    if (state.hops >= maxHops) {
+      if (state.requestId) await cancelRequest(db, state.requestId);
+      return finish(pause ? timeout : text + " " + goodbye);
+    }
+    state.hops++;
+    const id = crypto.randomUUID();
+    await save(id, "gather", state);
+    const action = escape(endpoint + "?step=" + id);
+    if (pause) {
+      return xml(say(text) + '<Pause length="' + pause + '"/><Redirect method="POST">' + action + '</Redirect>');
+    }
+    return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
+  }
+
+  if (!key) return next(CALL_GREETING);
+
+  if (state.requestId) {
+    const request = await findRequest(db, state.requestId);
+    if (!request || request.callId !== callId) return finish(timeout);
+    if (request.status === "PENDING") {
+      state.polls++;
+      if (state.polls < 6) return next(state.polls === 2 ? "Thanks for waiting. I'm still checking." : "", 5);
+      await cancelRequest(db, state.requestId);
+    }
+    delete state.requestId;
+    const reply = request.status === "COMPLETED"
+      ? buildConfirmedReply(request, state.conversation, businessNow, options)
+      : timeout;
+    state.conversation.lastResponse = reply;
+    return next(reply);
+  }
+
+  async function respond(turn) {
+    state.conversation = turn.conversation;
+    delete state.job;
+    if ((turn.transfer || turn.directTransfer) && options?.transfer) {
+      return xml(say(turn.directTransfer ? "I'll try connecting you now." : turn.text) + '<Dial timeout="20"><Number>' + escape(options.transfer) + "</Number></Dial>" + say("Thanks for calling.") + "<Hangup/>");
+    }
+    if (turn.end) return finish(turn.text);
+    if (turn.requestId) {
+      state.requestId = turn.requestId;
+      state.polls = 0;
+      return next(turn.text, 5);
+    }
+    return next(turn.text);
+  }
+
+  if (state.job) {
+    const ready = await take(state.job, "gather-result");
+    if (ready) return respond(JSON.parse(ready.payload));
+    if (++state.polls >= 4) return finish(timeout);
+    return next("", 3);
+  }
+
+  const input = data.get("SpeechResult")?.trim().slice(0, 260);
+  if (!input || (!state.conversation.offer && /^no thanks[.! ]*$/i.test(input)) || /^(bye|goodbye|hang up|that's all)[.! ]*$/i.test(input)) return finish(goodbye);
+
+  // A slow model must not keep the trial webhook open past its five-second deadline.
+  const conversation = structuredClone(state.conversation);
+  const turn = runStructuredAgent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000) })
+    .then(({ response, executed, transfer }) => ({
+      transfer,
+      directTransfer: executed.results.some(item => item.type === "REQUEST_TRANSFER"),
+      conversation,
+      text: response || "How can I assist you today?",
+      requestId: executed.results.find(item => item.requestId)?.requestId,
+      end: executed.results.some(item => item.endCall)
+    }))
+    .catch(() => ({ conversation: state.conversation, text: "Sorry, could you repeat that?" }));
+
+  if (!ctx?.waitUntil) return respond(await turn);
+  let timer;
+  const fast = await Promise.race([turn, new Promise(resolve => {
+    timer = setTimeout(() => resolve(null), 2200);
+  })]);
+  clearTimeout(timer);
+  if (fast) return respond(fast);
+  state.job = crypto.randomUUID();
+  state.polls = 0;
+  ctx.waitUntil(turn.then(result => save(state.job, "gather-result", result)));
+  return next("One moment, please.", 3);
+}

@@ -1,1 +1,39 @@
-*{box-sizing:border-box}body{background:#fff7ec;color:#402013;margin:0;font:17px/1.5 system-ui}main{max-width:680px;margin:auto;padding:24px 16px;text-align:center}header{display:flex;align-items:center;justify-content:space-between;font: bold 24px Georgia}small{font: bold 12px system-ui;letter-spacing:2px}section{background:#fff;border:1px solid #eadaca;border-radius:28px;padding:32px 20px;margin:36px 0 20px;box-shadow:0 12px 36px #54290c0b}.cookie{font-size:56px}h1{font:clamp(34px,7vw,52px) Georgia;margin:0}h2{font:30px Georgia}p{margin:18px auto;max-width:390px}p[role=status]{font-weight:bold;color:#19604e}button,a{display:inline-block;border:0;border-radius:14px;padding:16px;background:#145c48;color:white;font:600 17px system-ui;cursor:pointer;text-decoration:none}article div{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}button:nth-child(2){background:#903921}button:nth-child(n+3),.quiet{background:#fbe9cf;color:#562812}.quiet{margin-top:18px}footer{font-size:14px}button:hover,a:hover{filter:brightness(.92)}
+*{box-sizing:border-box}
+body{margin:0;background:#faf5eb;color:#38251c;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1216px;margin:auto;padding:24px}
+header,.toolbar,.timer,.stepper{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{font:bold 24px Georgia;border-bottom:1px solid #ddceba;padding-bottom:16px}
+small,.timer{font:700 12px system-ui;letter-spacing:1px;text-transform:uppercase}
+section{text-align:center;padding:24px 0}
+.cookie{font-size:44px}
+h1,h2{font:42px Georgia;margin:0}
+h2{font-size:28px;min-height:65px;display:grid;place-items:center;margin:14px 0 4px}
+.toolbar{margin:20px 0;color:#175e4a;font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,254px),1fr));gap:14px;justify-items:center}
+article{background:white;border:1px solid #e1d2bf;border-radius:22px;padding:18px;width:100%;max-width:400px;box-shadow:0 6px 14px #603b1810}
+.timer strong,.reject,button.empty{color:#963914}
+.target{font-size:18px}
+fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}
+legend{font-size:14px;color:#60483b}
+button,a{border:0;border-radius:12px;padding:12px 8px;min-height:48px;background:#155b49;color:white;font:650 16px system-ui;cursor:pointer;text-decoration:none}
+button:hover{filter:brightness(.93)}
+button:disabled{opacity:.45;cursor:default}
+fieldset>button{width:100%;margin-top:8px}
+.neutral,.stepper button{background:#f7ebd7;color:#573419}
+.toolbar button{padding-inline:16px}
+button.reject{background:#913b2a;color:white}
+button.empty{background:#fff4ef}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stepper{margin:8px 0 12px}
+.stepper button{width:28%;font-size:22px}
+input{width:44%;text-align:center;font:700 25px system-ui;color:inherit;border:1px solid #c3ad94;border-radius:12px;height:54px}
+footer{text-align:center;font-size:14px;color:#765e50}
+@media(max-width:850px){main{padding:12px}.cards{gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr))}article{padding:12px}h2{font-size:24px}}
+.practice{max-width:700px;text-align:left;margin:24px auto 0;background:white;border:1px solid #ddceba;padding:18px;border-radius:16px}
+.practice summary{cursor:pointer;color:#155b49;font-weight:700}
+.practice p{font-size:14px}
+.practice blockquote{margin:16px 0;padding:15px 18px;background:#f6f4e9;border-radius:12px}
+.practice form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.practice form input{flex:1 1 230px;text-align:left;font:inherit;padding:10px}
+.practice label input{width:auto;height:auto}
+.practice>button{margin-right:8px}
