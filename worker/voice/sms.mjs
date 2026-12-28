@@ -2,6 +2,7 @@ import { createConversation } from "../ai/conversation/memory.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { callOptions } from "./pickup-link.mjs";
 import { validateTwilioRequest } from "./signature.mjs";
+import { captureConversation } from "../training/capture.mjs";
 
 function escapeXml(value) {
   return String(value)
@@ -50,6 +51,18 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
 
   const from = data.get("From") ?? "";
   const body = (data.get("Body") ?? "").trim();
+  const startedAt = Date.now();
+  // Training capture: one record per text exchange, fire-and-forget.
+  const capture = (reply, flags = {}) => {
+    (deps.capture ?? captureConversation)(db, {
+      channel: "sms", caller: from, startedAt,
+      transcript: [
+        { role: "caller", text: body, at: startedAt },
+        ...(reply ? [{ role: "cookie", text: reply, at: Date.now() }] : []),
+      ],
+      flags,
+    }, ctx);
+  };
 
   // Twilio handles STOP/HELP opt-out keywords itself; stay silent so
   // the customer does not get two replies.
@@ -60,11 +73,15 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
   // A2P opt-in keywords: confirm enrollment with the exact message
   // declared in the campaign registration.
   if (/^(start|unstop|subscribe|yes)$/i.test(body)) {
-    return smsResponse("Iverson Cookies: You're opted in to text replies and requested pickup links. Message frequency varies. Message and data rates may apply. Reply HELP for help, STOP to opt out.");
+    const reply = "Iverson Cookies: You're opted in to text replies and requested pickup links. Message frequency varies. Message and data rates may apply. Reply HELP for help, STOP to opt out.";
+    capture(reply, { resolved: true });
+    return smsResponse(reply);
   }
 
   if (!body) {
-    return smsResponse("Hi, this is Cookie from Iverson Cookies. Ask me about hours, flavors, or prices.");
+    const reply = "Hi, this is Cookie from Iverson Cookies. Ask me about hours, flavors, or prices.";
+    capture(reply, { resolved: true });
+    return smsResponse(reply);
   }
 
   const runAgent = deps.runAgent ?? runStructuredAgent;
@@ -78,9 +95,16 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
       signal: AbortSignal.timeout(10000),
       ctx,
     });
-    return smsResponse(result.response || "Sorry, I couldn't answer that. Please call the bakery at 301-899-2711.");
+    const reply = result.response || "Sorry, I couldn't answer that. Please call the bakery at 301-899-2711.";
+    capture(reply, {
+      transferRequested: result.transfer === true,
+      unresolved: result.responseSource === "REPAIR" || !result.response,
+    });
+    return smsResponse(reply);
   } catch (error) {
     console.error("SMS agent error:", error.name);
-    return smsResponse("Sorry, I'm having trouble right now. Please call the bakery at 301-899-2711.");
+    const reply = "Sorry, I'm having trouble right now. Please call the bakery at 301-899-2711.";
+    capture(reply, { error: true });
+    return smsResponse(reply);
   }
 }

@@ -1,5 +1,6 @@
 import { validateTwilioRequest } from "./signature.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
+import { markTransferResult } from "../training/capture.mjs";
 
 const phone = /^\+[1-9]\d{7,14}$/;
 
@@ -96,7 +97,11 @@ export function buildHandoffTwiml(env, handoffData, now = new Date()) {
   const agent = env?.AGENT_PHONE_NUMBER?.trim();
   if (handoffData?.reason === "live_agent" && phone.test(agent ?? "")) {
     return twiml(
-      '<Dial timeout="25" answerOnBridge="true"><Number>' +
+      '<Dial timeout="25" answerOnBridge="true"' +
+        (env?.PUBLIC_BASE_URL && env?.VOICE_PATH
+          ? ` action="${escapeXml(env.PUBLIC_BASE_URL.replace(/\/$/, ""))}/voice/dial-result/${escapeXml(env.VOICE_PATH)}" method="POST"`
+          : "") +
+        '><Number>' +
         escapeXml(agent) +
         "</Number></Dial>" +
         `<Say voice="${escapeXml(handoffSayVoice(env))}">` +
@@ -124,4 +129,35 @@ export async function handleVoiceHandoff(request, env, deps = {}) {
 
   const form = new URLSearchParams(await request.text());
   return buildHandoffTwiml(env, parseHandoffData(form.get("HandoffData")), deps.now ?? new Date());
+}
+
+// Twilio POSTs the <Dial> outcome here (DialCallStatus). Nobody
+// picking up downgrades the training record to transfer_no_answer.
+// Always hang up afterwards — the no-answer <Say> already played when
+// the action URL is absent; with an action, Twilio runs this TwiML
+// instead, so speak the fallback here for no-answer statuses.
+export async function handleDialResult(request, env, db, deps = {}) {
+  const url = new URL(request.url);
+  if (
+    !env?.VOICE_PATH ||
+    url.pathname !== "/voice/dial-result/" + env.VOICE_PATH ||
+    request.method !== "POST"
+  ) {
+    return new Response("Unavailable", { status: 404 });
+  }
+  const validate = deps.validate ?? validateTwilioRequest;
+  if (!(await validate(request, env))) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const form = new URLSearchParams(await request.text());
+  const status = form.get("DialCallStatus") ?? "";
+  await markTransferResult(db, form.get("From"), status);
+  if (["no-answer", "busy", "failed", "canceled"].includes(status)) {
+    return twiml(
+      `<Say voice="${escapeXml(handoffSayVoice(env))}">` +
+        escapeXml(handoffNoAnswer(deps.now ?? new Date())) +
+        "</Say><Hangup/>"
+    );
+  }
+  return twiml("<Hangup/>");
 }

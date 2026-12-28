@@ -6,7 +6,8 @@ import { handleRelay } from "./voice/relay.mjs";
 import { handleSmsWebhook } from "./voice/sms.mjs";
 import { validateTwilioRequest } from "./voice/signature.mjs";
 import { handleSquareWebhook } from "./square/webhook.mjs";
-import { handleVoiceHandoff } from "./voice/handoff.mjs";
+import { handleVoiceHandoff, handleDialResult } from "./voice/handoff.mjs";
+import { handleTraining } from "./training/api.mjs";
 import { handleCompliancePage } from "./compliance-pages.mjs";
 
 const worker = {
@@ -31,6 +32,15 @@ const worker = {
     if (url.pathname.startsWith("/voice/handoff/")) {
       return handleVoiceHandoff(request, env);
     }
+
+    // <Dial> outcome callback: marks transfer_no_answer in training data.
+    if (url.pathname.startsWith("/voice/dial-result/")) {
+      return handleDialResult(request, env, env.DB);
+    }
+
+    // Training-loop review (staff-authenticated, same guard as counter).
+    const training = await handleTraining(request, env, env.DB);
+    if (training) return training;
 
     const smsPath = env.SMS_PATH || env.VOICE_PATH;
     if (smsPath && url.pathname === "/sms/" + smsPath) {

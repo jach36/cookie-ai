@@ -6,6 +6,7 @@ import { cancelRequest, findRequest } from "../inventory/requests/repository.mjs
 import { buildConfirmedReply } from "./inventory-listener.mjs";
 import { HANDOFF_NO_ANSWER } from "./handoff.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
+import { captureConversation } from "../training/capture.mjs";
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const say = text => text ? '<Say voice="Polly.Matthew-Neural">' + escape(text) + '</Say>' : "";
@@ -35,12 +36,28 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
 
   const row = key && await take(key, "gather");
   if (key && !row) return finish("Sorry, that session has expired. Please call again.");
-  const state = row ? JSON.parse(row.payload) : { conversation: { ...createConversation(), callId }, hops: 0 };
+  const state = row ? JSON.parse(row.payload) : { conversation: { ...createConversation(), callId }, hops: 0,
+    capture: { caller: data.get("From"), startedAt: Date.now(), transcript: [], flags: {} } };
+  state.capture ??= { caller: data.get("From"), startedAt: Date.now(), transcript: [], flags: {} };
+  const captureTurn = (role, text) => {
+    if (text?.trim()) state.capture.transcript.push({ role, text: text.trim(), at: Date.now() });
+  };
+  const finishCapture = text => { captureTurn("cookie", text); saveCapture(); return xml(say(text) + "<Hangup/>"); };
+  let captureSaved = false;
+  const saveCapture = () => {
+    if (captureSaved) return;
+    captureSaved = true;
+    captureConversation(db, {
+      id: callId, channel: "voice", caller: state.capture.caller,
+      startedAt: state.capture.startedAt,
+      transcript: state.capture.transcript, flags: state.capture.flags,
+    }, ctx);
+  };
 
   async function next(text, pause = 0) {
     if (state.hops >= maxHops) {
       if (state.requestId) await cancelRequest(db, state.requestId);
-      return finish(pause ? timeout : text + " " + goodbye);
+      return finishCapture(pause ? timeout : text + " " + goodbye);
     }
     state.hops++;
     const id = crypto.randomUUID();
@@ -52,11 +69,11 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
   }
 
-  if (!key) return next(CALL_GREETING);
+  if (!key) { captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
 
   if (state.requestId) {
     const request = await findRequest(db, state.requestId);
-    if (!request || request.callId !== callId) return finish(timeout);
+    if (!request || request.callId !== callId) return finishCapture(timeout);
     if (request.status === "PENDING") {
       state.polls++;
       if (state.polls < 6) return next(state.polls === 2 ? "Thanks for waiting. I'm still checking." : "", 5);
@@ -67,6 +84,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
       ? buildConfirmedReply(request, state.conversation, businessNow, options)
       : timeout;
     state.conversation.lastResponse = reply;
+    captureTurn("cookie", reply);
     return next(reply);
   }
 
@@ -75,7 +93,13 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     delete state.job;
     if ((turn.transfer || turn.directTransfer) && options?.transfer &&
         getBusinessStatus(businessNow).isOpen) {
-      return xml(say(turn.directTransfer ? CONNECTING : turn.text) + '<Dial timeout="25" answerOnBridge="true"><Number>' + escape(options.transfer) + "</Number></Dial>" + say(HANDOFF_NO_ANSWER) + "<Hangup/>");
+      state.capture.flags.transferRequested = true;
+      state.capture.flags.transferred = true;
+      captureTurn("cookie", turn.directTransfer ? CONNECTING : turn.text);
+      saveCapture();
+      const dialAction = endpoint.replace(/\/voice\/[^/]+$/, "/voice/dial-result/") +
+        endpoint.split("/voice/")[1];
+      return xml(say(turn.directTransfer ? CONNECTING : turn.text) + '<Dial timeout="25" answerOnBridge="true" action="' + escape(dialAction) + '" method="POST"><Number>' + escape(options.transfer) + "</Number></Dial>" + say(HANDOFF_NO_ANSWER) + "<Hangup/>");
     }
     if (turn.transfer || turn.directTransfer) {
       const closed = getBusinessStatus(businessNow).isOpen === false;
@@ -85,7 +109,9 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
             (text, variant) => text.replace(variant, "I can't transfer this call right now."),
             turn.text) };
     }
-    if (turn.end) return finish(turn.text);
+    if (turn.transfer || turn.directTransfer) state.capture.flags.transferRequested = true;
+    if (turn.end) { state.capture.flags.resolved = true; return finishCapture(turn.text); }
+    captureTurn("cookie", turn.text);
     if (turn.requestId) {
       state.requestId = turn.requestId;
       state.polls = 0;
@@ -97,12 +123,13 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
   if (state.job) {
     const ready = await take(state.job, "gather-result");
     if (ready) return respond(JSON.parse(ready.payload));
-    if (++state.polls >= 4) return finish(timeout);
+    if (++state.polls >= 4) return finishCapture(timeout);
     return next("", 3);
   }
 
   const input = data.get("SpeechResult")?.trim().slice(0, 260);
-  if (!input || (!state.conversation.offer && /^no thanks[.! ]*$/i.test(input)) || /^(bye|goodbye|hang up|that's all)[.! ]*$/i.test(input)) return finish(goodbye);
+  if (input) captureTurn("caller", input);
+  if (!input || (!state.conversation.offer && /^no thanks[.! ]*$/i.test(input)) || /^(bye|goodbye|hang up|that's all)[.! ]*$/i.test(input)) return finishCapture(goodbye);
 
   // A slow model must not keep the trial webhook open past its five-second deadline.
   const conversation = structuredClone(state.conversation);

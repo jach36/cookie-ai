@@ -1,5 +1,16 @@
 import {createConversation} from "../ai/conversation/memory.mjs";
 import {cancelRequest} from "../inventory/requests/repository.mjs";
+import { captureConversation } from "../training/capture.mjs";
+
+// Training-loop capture: accumulate the transcript on the session;
+// saved once at cleanup. Simulator sessions are excluded.
+export function captureTurn(session, role, text) {
+  if (!session.capture || !text?.trim()) return;
+  session.capture.transcript.push({ role, text: text.trim(), at: Date.now() });
+}
+export function captureFlag(session, key, value = true) {
+  if (session.capture) session.capture.flags[key] = value;
+}
 
 export const SESSION_STATES = Object.freeze({
   CONNECTED: "CONNECTED",
@@ -65,6 +76,20 @@ export async function cleanupVoiceSession(
   db
 ) {
   session.state = SESSION_STATES.ENDED;
+
+  if (session.capture) session.capture.flags.callerHungUp = true;
+  if (session.capture && !session.captureSaved && !session.simulator) {
+    session.captureSaved = true;
+    // Fire-and-forget: capture must never delay call teardown.
+    captureConversation(db, {
+      id: session.callSid || undefined,
+      channel: "voice",
+      caller: session.capture.caller,
+      startedAt: session.capture.startedAt,
+      transcript: session.capture.transcript,
+      flags: session.capture.flags,
+    });
+  }
 
   cancelActiveTurn(session);
 

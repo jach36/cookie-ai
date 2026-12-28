@@ -8,7 +8,7 @@ import {
 } from "./messages.mjs";
 
 import {
-  SESSION_STATES
+  SESSION_STATES, captureTurn
 } from "./session.mjs";
 
 import {
@@ -230,6 +230,7 @@ async function waitForInventoryResult({
 
     session.state = SESSION_STATES.SPEAKING;
 
+    captureTurn(session, "cookie", reply);
     socket.send(
       JSON.stringify(
         createTextMessage(reply)

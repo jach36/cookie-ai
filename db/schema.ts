@@ -78,3 +78,39 @@ export const inventoryRequests = sqliteTable(
       .on(table.status, table.expiresAt),
   ]
 );
+// Training loop: one row per voice call / SMS exchange, with outcome
+// and sentiment categories, reviewer labels, and the expected response
+// for labeled failures (exported as regression test cases).
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    channel: text("channel", { enum: ["voice", "sms"] }).notNull(),
+    caller: text("caller"),
+    startedAt: integer("started_at").notNull(),
+    endedAt: integer("ended_at").notNull(),
+    turnCount: integer("turn_count").notNull(),
+    transcriptJson: text("transcript_json").notNull(),
+    outcome: text("outcome", {
+      enum: ["answered", "transferred", "transfer_no_answer",
+             "unanswered", "abandoned", "error"],
+    }).notNull(),
+    sentiment: text("sentiment", {
+      enum: ["positive", "neutral", "negative"],
+    }).notNull(),
+    topicsJson: text("topics_json").notNull(),
+    flagsJson: text("flags_json").notNull(),
+    label: text("label", { enum: ["good", "bad"] }),
+    failureTag: text("failure_tag", {
+      enum: ["misunderstood", "wrong_answer", "missing_knowledge",
+             "robotic", "gave_up", "bad_transfer", "other"],
+    }),
+    expectedResponse: text("expected_response"),
+    reviewedAt: integer("reviewed_at"),
+  },
+  (table) => [
+    index("conversations_outcome_idx").on(table.outcome),
+    index("conversations_sentiment_idx").on(table.sentiment),
+    index("conversations_started_idx").on(table.startedAt),
+  ]
+);
