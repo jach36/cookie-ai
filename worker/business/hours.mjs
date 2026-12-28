@@ -525,3 +525,71 @@ export function getBusinessHours(requestedDay = "today", now = new Date()) {
     requestedDay,
   };
 }
+
+function formatHour(hour) {
+  if (hour === 12) return "12 PM";
+  if (hour === 0) return "12 AM";
+  return `${hour % 12} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
+function nextOpenLabel(fromDate, now) {
+  // fromDate is an ISO date; scan forward for the next scheduled day.
+  const start = parseISODate(fromDate);
+  for (let offset = 1; offset <= 7; offset++) {
+    const date = addDays(start, offset);
+    const schedule = scheduleForDate(date, offset);
+    if (schedule.status === "SCHEDULED") {
+      const easternToday = getEasternTime(now);
+      const today = parseISODate(easternToday.date);
+      const daysAhead = daysBetween(today, date);
+      const dayLabel = daysAhead === 0 ? "today"
+        : daysAhead === 1 ? "tomorrow" : schedule.day;
+      return ` We open ${dayLabel} at ${formatHour(schedule.openingHour)}.`;
+    }
+  }
+  return "";
+}
+
+/**
+ * Short full-range answer for "what are your hours?" — open AND close,
+ * never just the closing time. Named day gets that day's range; a
+ * closed day says closed plus when we next open. Returns null when
+ * the day cannot be understood.
+ */
+export function hoursRangeAnswer(requestedDay = "today", now = new Date()) {
+  const data = getBusinessHours(requestedDay, now);
+  if (!data) return null;
+
+  if (data.status === "REGULAR_HOURS") {
+    return "We're open 10 AM to 7 PM Monday through Saturday, and 12 PM to 5 PM on Sunday.";
+  }
+  if (data.status === "WEEKEND") {
+    const [saturday, sunday] = data.days;
+    const part = (day) => day.status === "SCHEDULED"
+      ? `${day.day} ${formatHour(day.openingHour)} to ${formatHour(day.closingHour)}`
+      : `${day.day} closed`;
+    return `This weekend we're open ${part(saturday)}, and ${part(sunday)}.`;
+  }
+  if (data.status === "HOLIDAY_UNCONFIRMED") {
+    return data.holiday
+      ? `I don't have our ${data.holiday} hours confirmed yet.`
+      : "I don't have our holiday hours confirmed yet.";
+  }
+
+  const dayLabel = data.isToday ? "today"
+    : /^Tomorrow\b/.test(data.label ?? "") ? "tomorrow" : data.day;
+
+  if (data.status === "CLOSED" && data.openingHour == null) {
+    const closed = data.holiday
+      ? `We're closed ${dayLabel} for ${data.holiday}.`
+      : `We're closed ${dayLabel}.`;
+    return closed + nextOpenLabel(data.date, now);
+  }
+
+  const range = `${formatHour(data.openingHour)} to ${formatHour(data.closingHour)}`;
+  if (data.isToday && data.afterClosing) {
+    return `We're closed for today — we were open ${range}.` +
+      nextOpenLabel(data.date, now);
+  }
+  return `We're open ${range} ${dayLabel}.`;
+}

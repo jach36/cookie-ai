@@ -31,7 +31,7 @@ test("greeting names Cookie, and a first-turn hi is not greeted twice", () => {
   );
   const fresh = { history: [] };
   assert.equal(selectSmallTalkResponse("GREETING", fresh),
-    "What can I do for you?");
+    "Hey! What are you looking for?");
   const later = { history: [{ customer: "hi", assistant: "hi" }] };
   assert.match(selectSmallTalkResponse("GREETING", later), /^(Hi|Hey)/);
 });
@@ -113,10 +113,19 @@ test("catalog prices read as a sentence with exact prices", () => {
     formatCatalogAnswer(item("Brownies", [["Box", 1800]])),
     "The brownies are $18 for the box."
   );
+  // Many options: starting price + website, not every plan read aloud.
   assert.equal(
     formatCatalogAnswer(item("Monthly Cookie Box",
       [["3 months", 4800], ["6 months", 9600], ["12 months", 19200]])),
-    "The monthly cookie box's $48 for 3 months, $96 for 6, or $192 for 12."
+    "The monthly cookie box starts at $48 for 3 months. " +
+      "The other options are on the website."
+  );
+  // A named size gets only that size's price.
+  assert.equal(
+    formatCatalogAnswer(item("Party Platter",
+      [["60 cookies", 3500], ["120 cookies", 6500]]),
+      { message: "How much is the 60 cookie platter?" }),
+    "The party platter's $35 for 60 cookies."
   );
 });
 
@@ -162,14 +171,18 @@ test("knowledge answers are first person and keep the facts", () => {
   const answer = id => handbook.facts.find(fact => fact.id === id).answer;
   assert.match(answer("location"), /^We're inside Iverson Mall/);
   assert.match(answer("location"), /3813 Branch Avenue, Temple Hills, Maryland 20748/);
-  assert.match(answer("shipping"), /^Yep, we ship anywhere in the continental US/);
-  assert.match(answer("shipping"), /Alaska, Hawaii, Puerto Rico, P\.O\. boxes, or APO\/FPO/);
-  assert.match(answer("fundraising"), /^We help schools/);
-  assert.match(answer("parties"), /60 cookies for \$35 or 120 for \$65/);
-  assert.match(answer("parties"), /24 hours/);
-  assert.match(answer("parties"), /\$50 for 60 or \$80 for 120/);
-  assert.match(answer("subscription"), /\$48 for three months, \$96 for six, or \$192 for twelve/);
+  assert.match(answer("shipping"), /^Yep, we ship in the continental US/);
+  assert.match(answer("shipping_detail"), /Alaska, Hawaii, Puerto Rico, P\.O\. boxes, or APO\/FPO/);
+  assert.match(answer("fundraising_detail"), /^We help schools/);
+  // Short first answers; the facts live in the detail answers.
+  assert.doesNotMatch(answer("parties"), /\$|24 hours/);
+  assert.match(answer("parties_price"), /\$35 for 60 cookies or \$65 for 120/);
+  assert.match(answer("parties_notice"), /24 hours/);
+  assert.match(answer("parties_shipping_price"), /\$50 for 60 cookies or \$80 for 120/);
+  assert.doesNotMatch(answer("subscription"), /\$/);
+  assert.match(answer("subscription_price"), /\$48 for three months, \$96 for six, or \$192 for twelve/);
   assert.match(answer("pickup"), /at least three hours ahead/);
+  assert.doesNotMatch(answer("pickup"), /Branch Avenue|order number/);
   // Shared with SMS replies, so the number stays in text-readable form.
   assert.equal(answer("contact"), "The bakery number is 301-899-2711.");
 });

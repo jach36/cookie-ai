@@ -31,6 +31,36 @@ function smsResponse(message) {
   });
 }
 
+// Short-lived per-number conversation so a two-text flow works:
+// "12 snickerdoodles for pickup" -> confirm -> "yes" -> checkout
+// link. In-memory per Worker isolate (best effort; a cold isolate
+// just asks again), capped and expired after 10 minutes.
+const smsConversations = new Map();
+const SMS_CONVERSATION_TTL_MS = 600_000;
+
+function smsConversation(from) {
+  const now = Date.now();
+  for (const [key, entry] of smsConversations) {
+    if (now - entry.updatedAt > SMS_CONVERSATION_TTL_MS) {
+      smsConversations.delete(key);
+    }
+  }
+  let entry = smsConversations.get(from);
+  if (!entry) {
+    if (smsConversations.size >= 500) {
+      smsConversations.delete(smsConversations.keys().next().value);
+    }
+    entry = { conversation: createConversation(), updatedAt: now };
+    smsConversations.set(from, entry);
+  }
+  entry.updatedAt = now;
+  return entry.conversation;
+}
+
+export function clearSmsConversations() {
+  smsConversations.clear();
+}
+
 // Twilio forwards each inbound text to this webhook as a form POST.
 // The reply is returned as TwiML, so Twilio sends it from the same
 // number the customer texted; no separate outbound API call is needed.
@@ -70,9 +100,17 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
     return smsResponse("");
   }
 
+  const conversation = smsConversation(from);
+  const hasPendingOffer = Boolean(
+    conversation.offer || conversation.pendingCheckout ||
+    conversation.awaitingOrderChannel);
+
   // A2P opt-in keywords: confirm enrollment with the exact message
-  // declared in the campaign registration.
-  if (/^(start|unstop|subscribe|yes)$/i.test(body)) {
+  // declared in the campaign registration. A "yes" answering a
+  // pending checkout/link offer is consent for that text, not a
+  // fresh opt-in, so it goes to the agent instead.
+  if (/^(start|unstop|subscribe)$/i.test(body) ||
+      (/^yes$/i.test(body) && !hasPendingOffer)) {
     const reply = "Iverson Cookies: You're opted in to text replies and requested pickup links. Message frequency varies. Message and data rates may apply. Reply HELP for help, STOP to opt out.";
     capture(reply, { resolved: true });
     return smsResponse(reply);
@@ -87,7 +125,7 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
   const runAgent = deps.runAgent ?? runStructuredAgent;
   try {
     const result = await runAgent(body, {
-      conversation: createConversation(),
+      conversation,
       callOptions: callOptions(env, true, from),
       db,
       now: new Date(),

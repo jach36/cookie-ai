@@ -35,7 +35,7 @@ test("an FAQ detour preserves the pending flavor", async () => {
 
 test("unsupported policies and allergies never get affirmative answers", async () => {
   assert.match((await ask("Are your platters nut-free?")).response, /can't verify/);
-  assert.match((await ask("Do you ship internationally?")).response, /don't have confirmed/);
+  assert.match((await ask("Do you ship internationally?")).response, /only ship within the continental US/);
 });
 
 test("model can select a known fact for an unfamiliar paraphrase", async t => {
@@ -43,19 +43,28 @@ test("model can select a known fact for an unfamiliar paraphrase", async t => {
     assert.match(JSON.parse(options.body).system, /nonprofits/);
     return Response.json({response: '["FAQ_fundraising"]'});
   });
-  assert.match((await ask("Could you support our school benefit?")).response, /raise money/);
+  assert.match((await ask("Could you support our school benefit?")).response, /help with fundraisers/);
 });
 
 test("pickup and shipping answers match the published Square menus", async () => {
+  // First answers are short; detail arrives when asked for.
   const shipping = (await ask("Do you ship?")).response;
   assert.match(shipping, /continental US/);
-  assert.match(shipping, /baked to order, out in a day or two/);
+  assert.doesNotMatch(shipping, /baked to order|Alaska|gift note/);
   assert.doesNotMatch(shipping, /every state/);
+  assert.match((await ask("How long does shipping take?")).response,
+    /baked to order and ship within one to two business days/);
   assert.match((await ask("How much is shipping?")).response, /ZIP code/);
   const platters = (await ask("Do you offer party platters?")).response;
-  assert.match(platters, /60 cookies for \$35/);
-  assert.match(platters, /120 for \$65/);
-  assert.match(platters, /ship them too — \$50 for 60 or \$80 for 120/);
-  assert.match((await ask("Tell me about the monthly box")).response, /\$48 for three months/);
-  assert.match((await ask("How soon can I pick up?")).response, /three hours ahead/);
+  assert.equal(platters,
+    "Yes, we have cookie platters for pickup or shipping. " +
+    "You can see more on the website.");
+  assert.match((await ask("How much is a platter?")).response, /\$35 for 60/);
+  assert.match((await ask("How much is a platter shipped?")).response, /\$50 for 60/);
+  assert.match((await ask("How much notice for a platter?")).response, /24 hours/);
+  assert.doesNotMatch((await ask("Tell me about the monthly box")).response, /\$48/);
+  assert.match((await ask("How much is the monthly box?")).response, /\$48 for three months/);
+  const pickup = (await ask("How soon can I pick up?")).response;
+  assert.match(pickup, /three hours ahead/);
+  assert.doesNotMatch(pickup, /Branch Avenue|order number|24 hours/);
 });
