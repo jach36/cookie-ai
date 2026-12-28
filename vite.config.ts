@@ -22,8 +22,14 @@ const localBindingConfig = {
     ? [
         {
           binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          // On Cloudflare, set D1_DATABASE_NAME / D1_DATABASE_ID as
+          // build variables so the deployed Worker binds the real
+          // database instead of the Sites placeholder.
+          database_name: process.env.D1_DATABASE_NAME || "site-creator-d1",
+          database_id:
+            process.env.D1_DATABASE_ID ||
+            SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          migrations_dir: "../../drizzle",
         },
       ]
     : [],
