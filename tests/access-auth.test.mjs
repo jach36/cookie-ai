@@ -141,3 +141,47 @@ test("Access path disabled when ACCESS_* env unset; oai path unchanged", async (
   });
   assert.equal(await isStaff(oaiStranger, ENV, deps), false);
 });
+
+import { resolveStaffUi } from "../worker/auth/staff-ui.mjs";
+
+test("staff UI: /staff serves counter page for staff, rejects others", async () => {
+  const staffReq = new Request("https://example.com/staff", {
+    headers: {
+      "oai-authenticated-user-email": "employee@example.com",
+      "oai-authenticated-user-id": "u1",
+    },
+  });
+  const served = await resolveStaffUi(staffReq, ENV);
+  assert.equal(served.action, "serve");
+  assert.equal(new URL(served.request.url).pathname, "/");
+
+  const alias = await resolveStaffUi(
+    new Request("https://example.com/counter-ui", { headers: staffReq.headers }),
+    ENV,
+  );
+  assert.equal(alias.action, "serve");
+
+  const anon = await resolveStaffUi(new Request("https://example.com/staff"), ENV);
+  assert.equal(anon.action, "reject");
+});
+
+test("staff UI: root redirects unauthenticated to /staff, serves staff", async () => {
+  const anon = await resolveStaffUi(new Request("https://example.com/"), ENV);
+  assert.deepEqual(anon, { action: "redirect", location: "/staff" });
+
+  const staffReq = new Request("https://example.com/", {
+    headers: {
+      "oai-authenticated-user-email": "owner@example.com",
+      "oai-authenticated-user-id": "u0",
+    },
+  });
+  const served = await resolveStaffUi(staffReq, ENV);
+  assert.equal(served.action, "serve");
+  assert.equal(new URL(served.request.url).pathname, "/");
+
+  // Non-UI paths untouched.
+  assert.equal(
+    await resolveStaffUi(new Request("https://example.com/privacy"), ENV),
+    null,
+  );
+});

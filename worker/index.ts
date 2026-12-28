@@ -9,7 +9,7 @@ import { handleSquareWebhook } from "./square/webhook.mjs";
 import { handleVoiceHandoff, handleDialResult } from "./voice/handoff.mjs";
 import { handleTraining } from "./training/api.mjs";
 import { handleCompliancePage } from "./compliance-pages.mjs";
-import { staffEmail } from "./auth/staff.mjs";
+import { resolveStaffUi } from "./auth/staff-ui.mjs";
 
 const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -108,22 +108,27 @@ const worker = {
       headers.set("oai-authenticated-user-id", "local-developer");
       headers.set("oai-authenticated-user-email", "demo@example.com");
 
-      request = new Request(request, { headers });
+      const demoUrl = new URL(request.url);
+      if (["/staff", "/counter-ui"].includes(demoUrl.pathname)) {
+        demoUrl.pathname = "/";
+      }
+      request = new Request(demoUrl, { method: request.method, headers });
     }
 
-    // Counter page: same staff guard as /counter and /training
-    // (allowlisted oai identity or verified Cloudflare Access JWT).
-    // Access-authenticated staff get oai headers injected so the
-    // existing page renders the counter instead of a sign-in prompt.
-    if (url.pathname === "/" && !isLocalDemo) {
-      const email = await staffEmail(request, env);
-      if (!email) return new Response("Unavailable", { status: 404 });
-      if (!request.headers.has("oai-authenticated-user-id")) {
-        const headers = new Headers(request.headers);
-        headers.set("oai-authenticated-user-id", `access:${email}`);
-        headers.set("oai-authenticated-user-email", email);
-        request = new Request(request, { headers });
+    // Counter UI: staff enter via /staff (Access-protectable path;
+    // root "/" cannot be Access-protected without covering voice/
+    // SMS/webhooks). /staff rewrites to the Next root page with
+    // oai identity headers injected; unauthenticated root
+    // redirects to /staff where Access presents its login.
+    if (!isLocalDemo) {
+      const staffUi = await resolveStaffUi(request, env);
+      if (staffUi?.action === "redirect") {
+        return Response.redirect(new URL(staffUi.location, url), 302);
       }
+      if (staffUi?.action === "reject") {
+        return new Response("Unavailable", { status: 404 });
+      }
+      if (staffUi?.action === "serve") request = staffUi.request;
     }
     if (/^\/(counter$|practice$|voice\/)/.test(new URL(request.url).pathname)) return route(request, env, ctx);
     let binding = ctx.props?.CONNECTORS;
