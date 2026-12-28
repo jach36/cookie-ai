@@ -57,6 +57,12 @@ export async function handleSmsWebhook(request, env, db, deps = {}, ctx = null) 
     return smsResponse("");
   }
 
+  // A2P opt-in keywords: confirm enrollment with the exact message
+  // declared in the campaign registration.
+  if (/^(start|unstop|subscribe|yes)$/i.test(body)) {
+    return smsResponse("Iverson Cookies: You're opted in to text replies and requested pickup links. Message frequency varies. Message and data rates may apply. Reply HELP for help, STOP to opt out.");
+  }
+
   if (!body) {
     return smsResponse("Hi, this is Cookie from Iverson Cookies. Ask me about hours, flavors, or prices.");
   }
