@@ -6,17 +6,30 @@ import { handleRelay } from "./voice/relay.mjs";
 import { handleSmsWebhook } from "./voice/sms.mjs";
 import { validateTwilioRequest } from "./voice/signature.mjs";
 import { handleSquareWebhook } from "./square/webhook.mjs";
+import { handleVoiceHandoff } from "./voice/handoff.mjs";
+import { handleCompliancePage } from "./compliance-pages.mjs";
 
 const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Simulate an authenticated owner during local development.
     const url = new URL(request.url);
 
+    // Public A2P compliance pages (/texting, /privacy, /terms):
+    // no auth, so carriers/reviewers can open them directly.
+    const compliance = handleCompliancePage(request, env);
+    if (compliance) return compliance;
+
     // Twilio forwards inbound SMS to this webhook; the reply goes
     // back as TwiML. SMS_PATH defaults to the voice path secret.
     // Square catalog updates: verified webhook triggers a catalog sync.
     if (url.pathname === "/webhooks/square") {
       return handleSquareWebhook(request, env, env.DB, ctx);
+    }
+
+    // ConversationRelay session end (live-agent handoff): Twilio
+    // POSTs here for the next TwiML, which dials the business number.
+    if (url.pathname.startsWith("/voice/handoff/")) {
+      return handleVoiceHandoff(request, env);
     }
 
     const smsPath = env.SMS_PATH || env.VOICE_PATH;

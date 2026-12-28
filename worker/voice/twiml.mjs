@@ -53,10 +53,23 @@ export function buildConversationRelayTwiml(env) {
     attributes.push(`language="${language}"`);
   }
 
+  // When the relay session ends (for example, a live-agent handoff),
+  // Twilio POSTs to this action URL for the next TwiML. The secret
+  // voice path keeps the endpoint unguessable; the handler also
+  // validates Twilio's signature.
+  const voicePath = env.VOICE_PATH?.trim();
+  const connectAttributes = voicePath
+    ? ` action="${escapeXml(
+        env.PUBLIC_BASE_URL.replace(/\/$/, "") +
+        "/voice/handoff/" +
+        encodeURIComponent(voicePath)
+      )}" method="POST"`
+    : "";
+
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<Response>",
-    "  <Connect>",
+    `  <Connect${connectAttributes}>`,
     `    <ConversationRelay ${attributes.join(" ")} />`,
     "  </Connect>",
     "</Response>"

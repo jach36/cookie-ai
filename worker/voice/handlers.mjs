@@ -4,6 +4,14 @@ import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTur
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { waitForInventoryResponse } from "./inventory-listener.mjs";
 import { cancelRequest } from "../inventory/requests/repository.mjs";
+import { getBusinessStatus } from "../business/hours.mjs";
+
+const CONNECTING = "I'll try connecting you now.";
+const CANT_TRANSFER = "I can't transfer this call right now.";
+const CLOSED_TRANSFER =
+  "The bakery is closed right now, so I can't connect you to a person. " +
+  "Our regular hours are Monday through Saturday, 10 AM to 7 PM, " +
+  "and Sunday, noon to 5 PM Eastern.";
 
 async function cancelInventoryRequest(db, requestId) {
   if (!db || !requestId) {
@@ -60,7 +68,7 @@ export async function handleVoiceEvent(
 // Initialize a new voice session
 function handleSetup(event, session, socket) {
   initializeSession(session, event);
-  session.options = { ...callOptions(session.env, !session.simulator, event.from), transfer: null };
+  session.options = callOptions(session.env, !session.simulator, event.from);
 
   if (session.simulator && event.simulationTime) {
     const time = new Date(event.simulationTime);
@@ -224,12 +232,57 @@ async function handlePrompt(event, session, socket, db) {
     }
     session.state = SESSION_STATES.SPEAKING;
 
-    // Send Cookie's response
-    const response = createTextMessage(
-      result.response
+    // Live-agent transfer: only hand off when a target number is
+    // configured and the bakery is open. Otherwise keep the session
+    // alive and say so honestly instead of promising a connection.
+    const transferRequested =
+      result.transfer === true ||
+      result.executed.results.some(item => item.type === "REQUEST_TRANSFER");
+    const business = getBusinessStatus(session.simulationTime ?? new Date());
+    const willTransfer = Boolean(
+      transferRequested && session.options?.transfer && business.isOpen
     );
 
+    let spoken = result.response;
+    if (transferRequested && willTransfer) {
+      spoken = spoken.includes(CANT_TRANSFER)
+        ? spoken.replace(CANT_TRANSFER, CONNECTING)
+        : spoken.includes(CONNECTING)
+          ? spoken
+          : CONNECTING;
+    } else if (transferRequested && business.isOpen === false) {
+      spoken = spoken.includes(CANT_TRANSFER)
+        ? spoken.replace(CANT_TRANSFER, CLOSED_TRANSFER)
+        : spoken.includes(CONNECTING)
+          ? spoken.replace(CONNECTING, CLOSED_TRANSFER)
+          : CLOSED_TRANSFER;
+    } else if (transferRequested && !session.options?.transfer) {
+      spoken = spoken.includes(CONNECTING)
+        ? spoken.replace(CONNECTING, CANT_TRANSFER)
+        : spoken;
+    }
+
+    // Send Cookie's response
+    const response = createTextMessage(spoken);
+
     socket.send(JSON.stringify(response));
+
+    if (willTransfer) {
+      await cleanupVoiceSession(session, db);
+
+      if (socket.readyState === 1) {
+        socket.send(
+          JSON.stringify(
+            createEndMessage({
+              reason: "live_agent",
+              summary: message.trim().slice(0, 200),
+            })
+          )
+        );
+      }
+
+      return;
+    }
 
     // Log performance metrics
     console.log({
