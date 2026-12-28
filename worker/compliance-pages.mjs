@@ -152,8 +152,9 @@ automated assistant. We collect this only when you contact us.</p>
 
 <h2>How we use it</h2>
 <p>We use this information only to answer your questions, reply to your
-text messages, and send a link you specifically requested during a call.
-We do not use it for marketing.</p>
+text messages, send a link you specifically requested during a call,
+and review transcripts to improve our automated assistant. We do not
+use it for marketing.</p>
 
 <h2>What we never do</h2>
 <p><strong>We do not sell or share your SMS opt-in data or personal
@@ -170,9 +171,9 @@ information only to provide their service to us, not for their own
 marketing.</p>
 
 <h2>Retention</h2>
-<p>We keep call and message records only as long as needed to operate
-the service, resolve issues, and meet legal obligations, then delete
-them.</p>
+<p>Call and message transcripts are kept for up to 90 days so we can
+review quality and train our automated assistant to answer better,
+then they are deleted. We do not record call audio.</p>
 
 <h2>Opting out</h2>
 <p>Reply <strong>STOP</strong> to any text message to opt out of all

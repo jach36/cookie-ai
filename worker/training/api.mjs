@@ -1,0 +1,130 @@
+// Training-loop review API + page. Same auth guard as the counter:
+// OpenAI Sites headers matching OWNER_EMAIL. Unauthenticated requests
+// get 404 (same as /counter) so the surface isn't advertised.
+import {
+  listConversations, getConversation, labelConversation, exportTestCases,
+} from "./capture.mjs";
+
+export function isStaff(request, env) {
+  return Boolean(
+    env?.OWNER_EMAIL &&
+    request.headers.get("oai-authenticated-user-email")?.toLowerCase() ===
+      env.OWNER_EMAIL.toLowerCase() &&
+    request.headers.has("oai-authenticated-user-id")
+  );
+}
+
+const json = (body, status = 200) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+// Minimal review page: failure queue first (unanswered / negative /
+// transfer_no_answer / error), label good/bad + failure tag + expected
+// response inline. Server-rendered; labeling posts to the API.
+async function reviewPage(request, env, db) {
+  const url = new URL(request.url);
+  const filters = {
+    outcome: url.searchParams.get("outcome") || undefined,
+    sentiment: url.searchParams.get("sentiment") || undefined,
+    label: url.searchParams.get("label") || undefined,
+  };
+  const rows = await listConversations(db, { ...filters, limit: 100 });
+  const cards = rows.map(r => `
+    <article>
+      <header><strong>${escapeHtml(r.outcome)}</strong> · ${escapeHtml(r.sentiment)}
+      · ${escapeHtml(r.channel)} · ${escapeHtml(r.caller ?? "")}
+      · ${new Date(r.startedAt).toLocaleString("en-US")}
+      · topics: ${escapeHtml(r.topics.join(", "))}
+      ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
+      <pre>${escapeHtml(r.transcript.map(t =>
+        (t.role === "caller" ? "Caller: " : "Cookie: ") + t.text).join("\n"))}</pre>
+      <form data-id="${escapeHtml(r.id)}">
+        <select name="label"><option value="bad">bad</option><option value="good">good</option></select>
+        <select name="failureTag">
+          <option value="">tag…</option><option>misunderstood</option>
+          <option>wrong_answer</option><option>missing_knowledge</option>
+          <option>robotic</option><option>gave_up</option>
+          <option>bad_transfer</option><option>other</option>
+        </select>
+        <input name="expectedResponse" placeholder="Cookie should have said…" size="50">
+        <button>Save label</button>
+      </form>
+    </article>`).join("\n");
+  return new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cookie training review</title>
+<style>body{font-family:system-ui;margin:24px;background:#fffaf3;color:#2b2118}
+article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px 18px;margin:14px 0}
+pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
+a{color:#9a5b14}</style></head><body>
+<h1>Cookie training review</h1>
+<p>Filter: <a href="/training">all</a> ·
+<a href="/training?outcome=unanswered">unanswered</a> ·
+<a href="/training?outcome=transfer_no_answer">transfer no-answer</a> ·
+<a href="/training?sentiment=negative">negative</a> ·
+<a href="/training?outcome=transferred">transferred</a> ·
+<a href="/api/conversations/export">export test cases (JSON)</a></p>
+${cards || "<p>No conversations match.</p>"}
+<script>
+document.querySelectorAll("form[data-id]").forEach(f => {
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (!data.failureTag) delete data.failureTag;
+    const r = await fetch("/api/conversations/" + f.dataset.id + "/label", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(data)});
+    f.querySelector("button").textContent = r.ok ? "Saved ✓" : "Failed";
+  });
+});
+</script></body></html>`, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+// Returns a Response for /training and /api/conversations*, else null.
+export async function handleTraining(request, env, db) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (path !== "/training" && !path.startsWith("/api/conversations")) return null;
+  if (!isStaff(request, env)) return new Response("Unavailable", { status: 404 });
+
+  if (path === "/training") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
+    return reviewPage(request, env, db);
+  }
+  if (path === "/api/conversations" && request.method === "GET") {
+    return json(await listConversations(db, {
+      outcome: url.searchParams.get("outcome") || undefined,
+      sentiment: url.searchParams.get("sentiment") || undefined,
+      label: url.searchParams.get("label") || undefined,
+      channel: url.searchParams.get("channel") || undefined,
+      unlabeled: url.searchParams.get("unlabeled") === "1",
+      limit: url.searchParams.get("limit"),
+    }));
+  }
+  if (path === "/api/conversations/export" && request.method === "GET") {
+    return json(await exportTestCases(db));
+  }
+  const labelMatch = path.match(/^\/api\/conversations\/([^/]+)\/label$/);
+  if (labelMatch && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) {
+      return new Response("Unavailable", { status: 404 });
+    }
+    const body = await request.json().catch(() => null);
+    if (!body) return json({ error: "invalid json" }, 400);
+    const ok = await labelConversation(db, decodeURIComponent(labelMatch[1]), body);
+    return json({ ok }, ok ? 200 : 400);
+  }
+  const idMatch = path.match(/^\/api\/conversations\/([^/]+)$/);
+  if (idMatch && request.method === "GET") {
+    const record = await getConversation(db, decodeURIComponent(idMatch[1]));
+    return record ? json(record) : json({ error: "not found" }, 404);
+  }
+  return json({ error: "not found" }, 404);
+}

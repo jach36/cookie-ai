@@ -1,6 +1,6 @@
 import { callOptions } from "./pickup-link.mjs";
 import { CALL_GREETING, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
-import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn } from "./session.mjs";
+import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn, captureTurn, captureFlag } from "./session.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { waitForInventoryResponse } from "./inventory-listener.mjs";
 import { cancelRequest } from "../inventory/requests/repository.mjs";
@@ -134,6 +134,11 @@ export async function handleVoiceEvent(
 function handleSetup(event, session, socket) {
   initializeSession(session, event);
   session.options = callOptions(session.env, !session.simulator, event.from);
+  session.capture = {
+    caller: event.from ?? null, startedAt: Date.now(),
+    transcript: [], flags: {},
+  };
+  captureTurn(session, "cookie", CALL_GREETING);
 
   if (session.simulator && event.simulationTime) {
     const time = new Date(event.simulationTime);
@@ -176,6 +181,9 @@ async function handlePrompt(event, session, socket, db) {
   }
 
   const message = event.voicePrompt;
+  if (typeof message === "string" && message.trim()) {
+    captureTurn(session, "caller", message);
+  }
 
   if (typeof message !== "string" || !message.trim()) {
     return;
@@ -342,6 +350,15 @@ async function handlePrompt(event, session, socket, db) {
       spoken = applyTransferCopy(spoken, CANT_TRANSFER, { fallbackToTarget: false });
     }
 
+    if (transferRequested) captureFlag(session, "transferRequested");
+    if (willTransfer) captureFlag(session, "transferred");
+    if (inventoryRequest?.requestId) captureFlag(session, "inventoryRequested");
+    if (result.responseSource === "REPAIR") captureFlag(session, "unresolved");
+    if (result.executed.results.some(item => item.endCall)) {
+      captureFlag(session, "resolved");
+    }
+    captureTurn(session, "cookie", spoken);
+
     // Send Cookie's response
     const response = createTextMessage(spoken);
 
@@ -448,6 +465,7 @@ async function handlePrompt(event, session, socket, db) {
         return;
     }
 
+    captureFlag(session, "error");
     console.error(
         "Voice processing failed:",
         error.message
