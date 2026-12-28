@@ -13,6 +13,7 @@ export function normalizeSpeech(text) {
 }
 
 function near(a,b) {
+  if (a.length >= 10 && sounds(a).replace(/a/g,"") === sounds(b).replace(/a/g,"")) return true;
   if (a === b || sounds(a) === sounds(b)) return true;
   if (Math.abs(a.length-b.length)>1) return false;
   if (a.length < b.length) return near(b,a);

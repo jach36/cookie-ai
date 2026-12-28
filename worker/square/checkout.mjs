@@ -113,10 +113,10 @@ export function resolveVariation(item, quantity) {
     return { ambiguous: multiples };
   }
 
-  // Single-cookie variation ("Regular"/"Each"/no count): quantity is
+  // Only explicitly single-cookie variations: quantity is
   // the line quantity. Only when it is the item's only priced
   // variation, so a pack price is never multiplied by mistake.
-  if (priced.length === 1 && variationCount(priced[0]) == null) {
+  if (priced.length === 1 && /^(each|single|single cookie|per cookie)$/i.test(priced[0].name ?? "")) {
     return { variation: priced[0], lineQuantity: quantity };
   }
   return null;
@@ -192,7 +192,8 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday",
 export function earliestPickup(now = new Date(), { platter = false } = {}) {
   const eastern = getEasternTime(now);
   let date = new Date(`${eastern.date}T00:00:00Z`);
-  let minutes = eastern.hour * 60 + eastern.minute;
+  const startMinutes = eastern.hour * 60 + eastern.minute;
+  let minutes = startMinutes;
 
   const hoursFor = (d) => BUSINESS_HOURS[WEEKDAYS[d.getUTCDay()]];
   const advanceDay = () => {
@@ -211,7 +212,7 @@ export function earliestPickup(now = new Date(), { platter = false } = {}) {
       const hours = hoursFor(date);
       if (minutes < hours.open * 60) minutes = hours.open * 60;
       const available = hours.close * 60 - minutes;
-      if (available >= remaining) {
+      if (available > remaining) {
         minutes += remaining;
         remaining = 0;
       } else {
@@ -231,7 +232,7 @@ export function earliestPickup(now = new Date(), { platter = false } = {}) {
   const suffix = hour24 >= 12 ? "PM" : "AM";
   const time = minute ? `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`
     : `${hour12} ${suffix}`;
-  return { label: `${dayLabel} after ${time}`, dayOffset, minutes };
+  return { label: `${dayLabel} after ${time}`, dayOffset, minutes, startMinutes };
 }
 
 export function isPlatter(item) {
@@ -246,31 +247,40 @@ export async function createPaymentLink(env, offer, deps = {}) {
     throw new Error("Square checkout is not configured");
   }
   const platter = isPlatter(offer.item);
+  const custom = Boolean(offer.lines);
+  const pickupToken = custom && env.SQUARE_PICKUP_ACCESS_TOKEN;
+  const pickupLocation = custom && env.SQUARE_PICKUP_LOCATION_ID;
+  if (Boolean(pickupToken) !== Boolean(pickupLocation)) throw new Error("Incomplete pickup credentials");
+  if (custom && (!Number.isInteger(offer.prepMinutes) || offer.prepMinutes < 180)) {
+    throw new Error("Invalid pickup preparation time");
+  }
   const response = await fetchImpl(
     new URL("/v2/online-checkout/payment-links", SQUARE_API_BASE), {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(6000),
       headers: {
-        Authorization: `Bearer ${env.SQUARE_ACCESS_TOKEN}`,
+        Authorization: `Bearer ${pickupToken || env.SQUARE_ACCESS_TOKEN}`,
         "Square-Version": SQUARE_VERSION,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         idempotency_key: offer.idempotencyKey,
         order: {
-          location_id: env.SQUARE_LOCATION_ID,
-          line_items: [{
+          location_id: pickupLocation || env.SQUARE_LOCATION_ID,
+          line_items: offer.lines ?? [{
             catalog_object_id: offer.variation.id,
             quantity: String(offer.lineQuantity),
           }],
-          pricing_options: { auto_apply_taxes: true },
+          ...(custom ? {
+            taxes: [{uid:"sales-tax", name:"Sales tax", type:"ADDITIVE", scope:"ORDER", percentage:"6"}],
+          } : {pricing_options: {auto_apply_taxes:true}}),
           fulfillments: [{
             type: "PICKUP",
             state: "PROPOSED",
             pickup_details: {
               schedule_type: "ASAP",
-              prep_time_duration: platter ? "PT24H" : "PT3H",
+              prep_time_duration: custom ? `PT${offer.prepMinutes}M` : platter ? "PT24H" : "PT3H",
               recipient: { phone_number: offer.phone },
               note: platter
                 ? "Party platter: allow 24 hours. Confirm pickup time with customer."

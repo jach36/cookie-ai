@@ -1,7 +1,7 @@
 import { getPricing } from "../business/pricing.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
-import { createPaymentLink, earliestPickup, isPlatter }
-  from "../square/checkout.mjs";
+import { pickupCart } from "../square/pickup-cart.mjs";
+import { createPaymentLink, earliestPickup, isPlatter } from "../square/checkout.mjs";
 
 const phone = /^\+[1-9]\d{7,14}$/;
 const yes = /^(?:yes|yeah|yep|sure|please do|send it|text me|yes please|yes send it|yes text me|please send it|connect me)$/i;
@@ -57,12 +57,22 @@ const channelLinkText = channel =>
       ? "Iverson Cookies shipping: https://iversoncookies.com/?mode=ship#shop Reply STOP to opt out."
       : websiteText;
 
-// Confirm a specific order, then ask consent to text its Square
-// checkout link: "12 Snickerdoodles for pickup, $10. Want me to text
-// you a checkout link?" Nothing is created or sent until a yes.
-// Returns null when this line cannot text a checkout link.
+// Only offer a reservation when the caller can pay through a real checkout.
+function checkoutQuestion(cookies) {
+  const purpose = cookies ? "pay and reserve your cookies" : "pay now and reserve your order";
+  return `I can text you a checkout link so you can ${purpose}. Want me to send it?`;
+}
+
 export function offerCheckoutLink(conversation, options, order, now = new Date()) {
   if (!options?.checkout || options.mode === "off") return null;
+  const ready = earliestPickup(now, { platter: isPlatter(order.item) });
+  if (order.lines) {
+    const question = order.summary + ". Earliest pickup is " + ready.label + " if you pay now. " + checkoutQuestion(true);
+    conversation.offer = {kind:"checkout",mode:options.mode,order,question,
+      prepMinutes:ready.dayOffset * 1440 + ready.minutes - ready.startMinutes,
+      readyLabel:ready.label,idempotencyKey:crypto.randomUUID(),expires:Date.now()+180000};
+    return question;
+  }
   const session = conversation.callId ?? conversation.createdAt ?? "session";
   conversation.offer = {
     kind: "checkout", mode: options.mode, order,
@@ -73,7 +83,7 @@ export function offerCheckoutLink(conversation, options, order, now = new Date()
       `cookie-checkout-${session}-${order.variation.id}-${order.lineQuantity}`,
     expires: Date.now() + 180000,
   };
-  return `${order.summary}. Want me to text you a checkout link?`;
+  return `${order.summary}. ${checkoutQuestion(false)}`;
 }
 
 async function sendCheckoutLink(conversation, offer, options) {
@@ -81,17 +91,14 @@ async function sendCheckoutLink(conversation, offer, options) {
   const platter = isPlatter(order.item);
   const ready = { label: offer.readyLabel ??
     earliestPickup(new Date(), { platter }).label };
-  conversation.lastCheckout = {
-    idempotencyKey: offer.idempotencyKey, summary: order.summary,
-    sentAt: Date.now(),
-  };
   let url;
   try {
     url = await createPaymentLink(options.env, {
-      ...order, phone: options.from, idempotencyKey: offer.idempotencyKey,
+      ...order, prepMinutes:offer.prepMinutes, phone: options.from, idempotencyKey: offer.idempotencyKey,
     });
   } catch (error) {
     console.error("Square checkout link failed", error?.message);
+    if (order.lines) return "I couldn't create that checkout. Nothing was reserved or texted. Please contact the bakery to order.";
     // Honest fallback: text the pickup website instead of the
     // loaded checkout, and say so.
     try {
@@ -112,19 +119,44 @@ async function sendCheckoutLink(conversation, offer, options) {
     console.error("Checkout link SMS failed", error?.message);
     return websiteFailure;
   }
+  conversation.lastCheckout = {
+    idempotencyKey: offer.idempotencyKey, summary: order.summary,
+    sentAt: Date.now(),
+  };
+  if (order.lines) return "I sent the checkout link. Please review the items and pickup time before paying.";
   return `I've texted you the checkout link. Pay there and it'll be ` +
     `ready for pickup ${ready.label}.`;
 }
 
+export function offerStoreCart(conversation, options, items, now) {
+  if (!options?.checkout || !options.website) return null;
+  const cart = pickupCart(items);
+  return cart && offerCheckoutLink(conversation, options, cart, now);
+}
+
 export function offerPickup(request, conversation, now, options) {
   const items = conversation.pendingCart;
+  const cached = conversation.pendingCached ?? [];
+  delete conversation.pendingCached;
   delete conversation.pendingCart;
   delete conversation.offer;
   const business = getBusinessStatus(now);
-  if (!items?.length || !options || options.mode === "off" || !business.isOpen ||
-      business.minutesUntilClosing <= 180) return "";
+  if (!items?.length || !options || options.mode === "off" || !business.isOpen) return "";
   if (request.callId !== conversation.callId || request.status !== "COMPLETED" ||
-      request.items.length !== items.length || request.items.some(item => item.needsExactCount)) return "";
+      request.items.length + cached.length !== items.length || request.items.some(item => item.needsExactCount)) return "";
+  if (options.checkout && options.website) {
+    const complete = items.every(item => {
+      const {flavor} = item;
+      const quantity = item.quantity ?? getPricing(item).quantity;
+      if (cached.includes(flavor)) return true;
+      const answer = request.response?.[flavor];
+      return request.items.some(i=>i.flavor===flavor && i.quantity===quantity) &&
+        answer?.status==="SUFFICIENT" && (answer.confirmation?.exactQuantity ?? quantity) >= quantity;
+    });
+    const question = complete && offerStoreCart(conversation, options, items, now);
+    if (question) return question;
+  }
+  if (business.minutesUntilClosing <= 180) return "";
   if (options.website) {
     return items.every(({flavor}) => request.response?.[flavor]?.status === "SUFFICIENT")
       ? offerWebsite(conversation, options) : "";
@@ -151,7 +183,7 @@ export function offerPickup(request, conversation, now, options) {
   const summary = new Intl.ListFormat("en").format(lines.map(i => i.quantity + " " + i.flavor));
   return "Online pickup needs three business hours. " +
     (options.mode === "demo" ? "This is a demo. " : "") +
-    "Would you like me to text this number a payment link for " + summary + " for pickup? Nothing is held until payment.";
+    "For " + summary + ", " + checkoutQuestion(true);
 }
 
 async function sendLink(offer, options) {
@@ -203,6 +235,9 @@ async function sendSms({env, from}, body) {
 export async function answerOffer(conversation, message, options) {
   const offer = conversation.offer;
   const wantsText = /\b(?:text (?:me|the link|the website)|text it|text that|text message|sms|send (?:me )?(?:a |the )?(?:text|link|website link|payment link))\b/i.test(message);
+  if (!offer && conversation.lastCheckout && Date.now()-conversation.lastCheckout.sentAt<600000 && wantsText) {
+    return {response:"I already sent the checkout link. Could you check your texts?"};
+  }
   if (!offer && options?.website && options.mode !== "off" && wantsText && !/don't|dont|do not|never|other number|\d/i.test(message)) {
     return {response:offerWebsite(conversation, options)};
   }
@@ -222,12 +257,15 @@ export async function answerOffer(conversation, message, options) {
   }
   const text = message.trim().replace(/[,.!?]/g, "").replace(/\s+/g, " ");
   if (offer.kind === "checkout") {
-    if (no.test(text)) {
+    if (no.test(text) || /\b(?:do not|don.t|dont|never|cancel|stop)\b/i.test(text)) {
       delete conversation.offer;
       return {response:"No problem. I won't text you."};
     }
-    if (!yes.test(text) && !wantsText) return null;
+    if (/^(?:can|could|would) you (?:please )?(?:send|text)(?: me)? (?:the |a |that )?(?:checkout |payment )?link(?: please)?$/i.test(text)) {
+      return {response:offer.question ?? `${offer.order.summary}. Should I text this checkout link to the number you're calling from?`};
+    }
     delete conversation.offer;
+    if (!yes.test(text) || /^connect me$/i.test(text)) return null;
     if (!options?.checkout || offer.mode !== options.mode ||
         Date.now() >= offer.expires) {
       return {response:"That checkout offer expired. Tell me the order again and I'll set it up."};

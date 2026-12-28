@@ -1,6 +1,6 @@
 import { createProvider } from "./providers/provider.mjs";
 import {
-  answerOffer, offerCheckoutLink, offerWebsiteLink,
+  answerOffer, offerCheckoutLink, offerWebsiteLink, offerStoreCart,
 } from "../voice/pickup-link.mjs";
 import { hoursRangeAnswer } from "../business/hours.mjs";
 import {
@@ -201,6 +201,19 @@ async function checkoutOrderReply(message, conversation, callOptions, snapshot, 
       return website ? `${base} ${website}` : `${base} It's iversoncookies.com.`;
     }
     case "no-match": {
+      // The shipping snapshot often has a "Regular" box without a pack count.
+      // Only an unambiguous in-store flavor can use the in-store pickup price.
+      if (parsed.channel === "pickup" && parsed.item && parsed.quantity &&
+          !/\b(?:and|or|plus|instead|not|without|except|allergy|free)\b|[,;&$]/i.test(message)) {
+        const name = parsed.item.name.replace(/\s*\(sugar cookies\)/i,"")
+          .replace(/\bcookies?\b/gi,"").replace(/\s+/g," ").trim();
+        const flavor = MENU.find(f=>f.toLowerCase()===name.toLowerCase());
+        const stated = message.toLowerCase().replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim();
+        if (flavor && (pending?.itemId === parsed.item.id || stated.includes(flavor.toLowerCase()))) {
+          const question = offerStoreCart(conversation,callOptions,[{flavor,quantity:parsed.quantity}],now);
+          if (question) return question;
+        }
+      }
       const website = offerWebsiteLink(
         conversation, callOptions, parsed.channel ?? "pickup");
       const base = parsed.item
@@ -290,7 +303,7 @@ export async function runStructuredAgent(
       responseSource: "ORDER", boundaryState: "NORMAL",
       executed: { results: [] } });
   }
-  if (conversation.awaitingFullMenu) {
+  if (conversation.awaitingFullMenu && !conversation.flavorSuggestion) {
     delete conversation.awaitingFullMenu;
     if (/^(?:yes|yeah|yep|sure|please|go ahead|full list|the full list|all of them|the rest|rest)\b/i.test(message.trim()) || /\bfull list\b/i.test(message)) {
       const response = formatMenuAnswer(MENU, { full: true });
@@ -330,7 +343,7 @@ export async function runStructuredAgent(
     ? interpretArrival(message, now)
     : null;
 
-const smallTalkType = detectSmallTalk(message);
+const smallTalkType = conversation.flavorSuggestion ? null : detectSmallTalk(message);
 
 let detected;
 
@@ -481,7 +494,9 @@ if (detected.clarification) {
     hasCachedAvailability &&
     !inventoryResult.data.requiresEmployee
   ) {
-    const pickupReply = generatePickupResponse({
+    const checkout = inventoryResult.data.results.every(i=>i.status==="RECENTLY_AVAILABLE") &&
+      offerStoreCart(conversation,callOptions,inventoryResult.data.items,now);
+    const pickupReply = checkout || generatePickupResponse({
       conversation,
 
       now,
@@ -502,7 +517,10 @@ if (detected.clarification) {
 }
 
   const pending = executed.results.find(item => item.requestId);
-  if (pending) conversation.pendingCart = pending.data.items;
+  if (pending) {
+    conversation.pendingCart = pending.data.items;
+    conversation.pendingCached = pending.data.results.filter(i=>i.status==="RECENTLY_AVAILABLE").map(i=>i.flavor);
+  }
   const needsRepair = isAssist(response) || (executed.results.length === 0 &&
     routed.clarifications.some(item => item.type === "UNKNOWN_FLAVOR"));
   // Classifier failed/timed out (UNAVAILABLE): skip the repair model call so

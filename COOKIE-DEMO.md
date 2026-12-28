@@ -68,3 +68,23 @@ credentials in Worker secrets. Verify a call using a paraphrased question
 such as "Could my kid across the country get a box from you?".
 Look for CLOUDFLARE in the detection log. FAST_PATH, HANDBOOK and CONTEXT
 can answer without a model. UNAVAILABLE means classification failed.
+
+## In-store pickup checkout
+
+With PICKUP_MODE=website and live Square plus Twilio settings, a complete
+regular-cookie pickup cart takes precedence over the general website link.
+The caller must confirm before Cookie creates the Square link and texts it.
+Shipping stays on the website. Unpriced or partial carts cannot become an
+in-store checkout. A checkout link alone does not reserve inventory.
+
+Before deploying, verify the Square account receives pickup orders. By default
+Cookie uses SQUARE_ACCESS_TOKEN and SQUARE_LOCATION_ID. If those belong to
+shipping, set both SQUARE_PICKUP_ACCESS_TOKEN and SQUARE_PICKUP_LOCATION_ID
+as Worker secrets for the separate pickup account. Verify the token can
+create payment links and orders. Confirm the in-store price and the 6% sales
+tax against the store's current settings. The in-store cart uses custom Square
+line items, so it does not decrement catalog variation inventory.
+
+The availability offer expires in three minutes. A Square payment URL has
+its own lifetime. Pickup times are estimates based on regular business hours
+and prompt payment. Confirm the pickup time with the shop for holidays.
