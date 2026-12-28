@@ -231,3 +231,37 @@ test("training API requires staff auth and serves labeled export", async () => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /training review/);
 });
+
+test("cleanup registers waitUntil and awaits save (close-handler loss regression)", async () => {
+  const db = fakeDb();
+  // Slow D1: insert lands only after a tick. Old fire-and-forget
+  // cleanup resolved before the row existed; on websocket close the
+  // Worker could then be terminated and the row lost.
+  const slowDb = {
+    rows: db.rows,
+    prepare(sql) {
+      const stmt = db.prepare(sql);
+      const run = stmt.run.bind(stmt);
+      stmt.run = async () => {
+        await new Promise(r => setTimeout(r, 20));
+        return run();
+      };
+      return stmt;
+    },
+  };
+  const session = createVoiceSession();
+  session.callSid = "CA-close";
+  session.capture = {
+    caller: "+13015550123", startedAt: Date.now(),
+    transcript: T("hours?", "We're open 10 AM to 7 PM today."), flags: {},
+  };
+  const waited = [];
+  const ctx = { waitUntil: p => waited.push(p) };
+  await cleanupVoiceSession(session, slowDb, ctx);
+  assert.equal(waited.length, 1, "save registered with ctx.waitUntil");
+  assert.ok(db.rows.get("CA-close"), "row present when cleanup resolves");
+  await Promise.all(waited);
+  // Duplicate cleanup (close + error) stays a single row.
+  await cleanupVoiceSession(session, slowDb, ctx);
+  assert.equal(db.rows.size, 1);
+});

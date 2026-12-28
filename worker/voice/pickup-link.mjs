@@ -108,7 +108,8 @@ async function sendCheckoutLink(conversation, offer, options) {
     "Reply STOP to opt out.";
   try {
     await sendSms(options, body);
-  } catch {
+  } catch (error) {
+    console.error("Checkout link SMS failed", error?.message);
     return websiteFailure;
   }
   return `I've texted you the checkout link. Pay there and it'll be ` +
@@ -187,7 +188,12 @@ async function sendSms({env, from}, body) {
     body: new URLSearchParams({ To: from, From: env.TWILIO_SMS_FROM,
       Body: body })
   });
-  if (!sms.ok || !(await sms.json()).sid) throw new Error("SMS request failed");
+  const smsResult = await sms.json().catch(() => ({}));
+  if (!sms.ok || !smsResult.sid) {
+    throw new Error(
+      `SMS request failed: HTTP ${sms.status}` +
+      (smsResult.code ? ` Twilio ${smsResult.code}` : ""));
+  }
   if (body === websiteText) return "I've requested a text with the website link.";
   if (body === channelLinkText("pickup")) return "I've requested a text with the pickup link.";
   if (body === channelLinkText("shipping")) return "I've requested a text with the shipping link.";
@@ -251,7 +257,10 @@ export async function answerOffer(conversation, message, options) {
     if (offer.mode === "demo") return {response:"In this demo, no text was sent. The link is Iverson Cookies dot com."};
     if (options.mode !== "live") return {response:websiteFailure};
     try { return {response:await sendSms(options, channelLinkText(offer.channel))}; }
-    catch { return {response:websiteFailure}; }
+    catch (error) {
+      console.error("Website link SMS failed", error?.message);
+      return {response:websiteFailure};
+    }
   }
   if (offer.kind === "resize") {
     if (wantsText) return {response: "I haven't confirmed that package yet. " + offer.question};
@@ -271,5 +280,8 @@ export async function answerOffer(conversation, message, options) {
   if (offer.mode === "demo") return { response: "In this demo, no text was sent and nothing was reserved." };
   if (options.mode !== "live") return { response: failure };
   try { return { response: await sendLink(offer, options) }; }
-  catch { return { response: failure }; }
+  catch (error) {
+    console.error("Pickup payment link failed", error?.message);
+    return { response: failure };
+  }
 }
