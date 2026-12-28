@@ -1,3 +1,4 @@
+import { readPhoneCart } from "./voice/phone-cart.mjs";
 import { route } from './phone.mjs';
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
@@ -15,6 +16,7 @@ const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Simulate an authenticated owner during local development.
     const url = new URL(request.url);
+    if (url.pathname === "/phone-cart") return readPhoneCart(request, env.DB);
 
     // Public A2P compliance pages (/texting, /privacy, /terms):
     // no auth, so carriers/reviewers can open them directly.
