@@ -1,3 +1,4 @@
+import { savePhoneCart } from "./phone-cart.mjs";
 import { getPricing } from "../business/pricing.mjs";
 import { getBusinessStatus } from "../business/hours.mjs";
 import { pickupCart } from "../square/pickup-cart.mjs";
@@ -21,9 +22,10 @@ export function callOptions(env = {}, verified = false, from = "") {
   // Specific-order checkout links need texting + Square; they work in
   // website mode too, using catalog-snapshot variation IDs instead of
   // the hand-configured SQUARE_PICKUP_ITEMS map.
-  const checkout = canText && env.PICKUP_MODE !== "off" &&
+  const cart = Boolean(canText && env.PICKUP_MODE === "cart" && env.DB);
+  const checkout = env.PICKUP_MODE === "cart" ? cart : canText && env.PICKUP_MODE !== "off" &&
     Boolean(env.SQUARE_ACCESS_TOKEN && env.SQUARE_LOCATION_ID);
-  return { env, from, website, checkout, mode: canText && env.PICKUP_MODE === "website" ? "live" : live ? "live" : demo && env.PICKUP_MODE !== "off" ? "demo" : "off",
+  return { env, from, website, checkout, cart, mode: cart || canText && env.PICKUP_MODE === "website" ? "live" : live ? "live" : demo && env.PICKUP_MODE !== "off" ? "demo" : "off",
     transfer: verified && env.ALLOW_UNSIGNED_TRIAL_CALLS !== "true" && phone.test(env.AGENT_PHONE_NUMBER) ? env.AGENT_PHONE_NUMBER : null };
 }
 
@@ -65,6 +67,11 @@ function checkoutQuestion(cookies) {
 
 export function offerCheckoutLink(conversation, options, order, now = new Date()) {
   if (!options?.checkout || options.mode === "off") return null;
+  if (options.cart) {
+    const question = order.summary + ". I can text you a link to edit your cart, choose a pickup time and pay to reserve your order. Want me to send it?";
+    conversation.offer = {kind:"checkout", editable:true, mode:options.mode, order, question, expires:Date.now()+180000};
+    return question;
+  }
   const ready = earliestPickup(now, { platter: isPlatter(order.item) });
   if (order.lines) {
     const question = order.summary + ". Earliest pickup is " + ready.label + " if you pay now. " + checkoutQuestion(true);
@@ -88,6 +95,28 @@ export function offerCheckoutLink(conversation, options, order, now = new Date()
 
 async function sendCheckoutLink(conversation, offer, options) {
   const { order } = offer;
+  if (offer.editable) {
+    try {
+      const url = await savePhoneCart(options.env.DB, order);
+      // Verify the website can resolve this order against its pickup catalog
+      // before texting. Shipping-only variations may have different IDs.
+      const token = new URLSearchParams(new URL(url).hash.slice(1)).get("cart");
+      const preview = await fetch("https://iversoncookies.com/api/phone-cart", {
+        method:"POST", redirect:"error", signal:AbortSignal.timeout(4500),
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({token})
+      }).catch(()=>null);
+      const cart = preview?.ok && await preview.json().catch(()=>null);
+      if (!cart?.items?.length) {
+        const question = offerWebsiteLink(conversation, options, "pickup");
+        return "I couldn't load that order for pickup. " + (question || "Please check the pickup menu at Iverson Cookies dot com.");
+      }
+      await sendSms(options, `Iverson Cookies: Edit and pay within 24h: ${url} Reply STOP to opt out.`);
+      conversation.lastCheckout = {sentAt:Date.now(),summary:order.summary};
+      return "I sent your cart. You can make changes before paying.";
+    } catch {
+      return "I couldn't confirm the cart text went through. Nothing is reserved yet.";
+    }
+  }
   const platter = isPlatter(order.item);
   const ready = { label: offer.readyLabel ??
     earliestPickup(new Date(), { platter }).label };
@@ -266,7 +295,7 @@ export async function answerOffer(conversation, message, options) {
     }
     delete conversation.offer;
     if (!yes.test(text) || /^connect me$/i.test(text)) return null;
-    if (!options?.checkout || offer.mode !== options.mode ||
+    if (!options?.checkout || Boolean(offer.editable) !== Boolean(options.cart) || offer.mode !== options.mode ||
         Date.now() >= offer.expires) {
       return {response:"That checkout offer expired. Tell me the order again and I'll set it up."};
     }

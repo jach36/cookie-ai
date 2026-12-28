@@ -7,6 +7,7 @@ export function pickupCart(items) {
   if (!items?.length) return null;
   const seen = new Set();
   const lines = [];
+  const normalized = [];
   let totalCents = 0;
   for (const item of items) {
     if (!item.flavor || item.needsExactCount || seen.has(item.flavor)) return null;
@@ -14,6 +15,7 @@ export function pickupCart(items) {
     if (!price.success || !price.flavor || !Number.isSafeInteger(price.quantity) ||
         (item.quantity != null && price.quantity !== item.quantity)) return null;
     seen.add(item.flavor);
+    normalized.push({flavor:price.flavor,quantity:price.quantity});
     const amount = price.price * 100;
     if (!Number.isSafeInteger(amount) || amount <= 0) return null;
     totalCents += amount;
@@ -21,5 +23,5 @@ export function pickupCart(items) {
     lines.push({name,quantity:"1",base_price_money:{amount,currency:"USD"}});
   }
   const summary = new Intl.ListFormat("en").format(lines.map(line=>line.name));
-  return {lines,totalCents,summary:summary + " for pickup, " + formatPrice(totalCents) + " plus tax"};
+  return {items:normalized,lines,totalCents,summary:summary + " for pickup, " + formatPrice(totalCents) + " plus tax"};
 }

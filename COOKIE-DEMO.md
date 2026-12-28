@@ -88,3 +88,9 @@ line items, so it does not decrement catalog variation inventory.
 The availability offer expires in three minutes. A Square payment URL has
 its own lifetime. Pickup times are estimates based on regular business hours
 and prompt payment. Confirm the pickup time with the shop for holidays.
+
+## Editable website pickup carts
+
+Deploy the iverson-cookies website with its /api/phone-cart endpoint first, then deploy this Worker with the existing D1 binding and verified Twilio SMS configuration. Set the Worker runtime variable `PICKUP_MODE=cart` to enable the feature. Leave the previous mode in place until both deployments are ready. Switch back to `website` to stop offering new editable carts.
+
+After consent, Cookie stores the order in D1 for 24 hours and checks that the website can open it before requesting an SMS. The private link contains an opaque token. A failed preview offers a normal pickup menu link instead. Sending a link does not reserve inventory. The website handles payment and pickup scheduling. A changed order is checked against the website menu without a new staff count.
