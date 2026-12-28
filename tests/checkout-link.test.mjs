@@ -123,7 +123,7 @@ test("order flow: confirm, yes creates payment link and texts it", async t => {
 
   assert.equal(
     (await ask("I want 12 snickerdoodles for pickup", conversation)).response,
-    "12 Snickerdoodles for pickup, $10. Want me to text you a checkout link?");
+    "12 Snickerdoodles for pickup, $10. I can text you a checkout link so you can pay now and reserve your order. Want me to send it?");
   assert.equal(calls.length, 0); // nothing created before consent
 
   const yes = await ask("Yes", conversation);
@@ -170,7 +170,7 @@ test("ambiguous variation asks one short question", async t => {
   assert.match(reply, /did you mean 12 brownies for \$12, or 12 brownies gift box for \$16\?/);
   assert.equal(
     (await ask("the gift box", conversation)).response,
-    "12 Brownies for pickup, $16. Want me to text you a checkout link?");
+    "12 Brownies for pickup, $16. I can text you a checkout link so you can pay now and reserve your order. Want me to send it?");
   await ask("Yes", conversation);
   const body = JSON.parse(
     calls.find(c => c.url.includes("squareup.com")).options.body);
@@ -242,14 +242,14 @@ test("need channel / need quantity ask once, then confirm", async t => {
     (await ask("I want 12 snickerdoodles", conversation)).response,
     "Pickup or shipping?");
   assert.equal((await ask("Pickup", conversation)).response,
-    "12 Snickerdoodles for pickup, $10. Want me to text you a checkout link?");
+    "12 Snickerdoodles for pickup, $10. I can text you a checkout link so you can pay now and reserve your order. Want me to send it?");
 
   const other = createConversation();
   assert.match(
     (await ask("I want snickerdoodles for pickup", other)).response,
     /How many Snickerdoodles/);
   assert.equal((await ask("12", other)).response,
-    "12 Snickerdoodles for pickup, $10. Want me to text you a checkout link?");
+    "12 Snickerdoodles for pickup, $10. I can text you a checkout link so you can pay now and reserve your order. Want me to send it?");
 });
 
 test("SMS: order text, then yes texts the checkout link", async t => {
@@ -271,7 +271,7 @@ test("SMS: order text, then yes texts the checkout link", async t => {
   assert.match(await send("What are your hours?"),
     /open 10 AM to 7 PM today\./);
   assert.match(await send("12 snickerdoodles for pickup"),
-    /12 Snickerdoodles for pickup, \$10\. Want me to text you a checkout link\?/);
+    /12 Snickerdoodles for pickup, \$10\. I can text you a checkout link so you can pay now and reserve your order. Want me to send it\?/);
   // "yes" answers the pending offer, not the A2P opt-in.
   const yes = await send("yes");
   assert.match(yes, /texted you the checkout link/);
@@ -281,4 +281,99 @@ test("SMS: order text, then yes texts the checkout link", async t => {
   assert.match(sms.at(-1).options.body.get("Body"),
     /https:\/\/square\.link\/u\/test123/);
   clearSmsConversations();
+});
+import { buildConfirmedReply } from "../worker/voice/inventory-listener.mjs";
+import { answerOffer } from "../worker/voice/pickup-link.mjs";
+
+function confirmed(items, time, options, sufficient = true) {
+  const conversation = {...createConversation(),callId:"call-test",pendingCart:items};
+  const request = {callId:conversation.callId,status:"COMPLETED",items,
+    response:Object.fromEntries(items.map(({flavor})=>[flavor,{status:sufficient?"SUFFICIENT":"INSUFFICIENT"}]))};
+  const reply = buildConfirmedReply(request,conversation,time,options);
+  return {conversation,reply};
+}
+
+test("Dec 28 call: confirmed 14 chocolate chip, request link, opt in, exact $10 pickup", async t=>{
+  const calls=mockFetch(t);
+  const options=callOptions(ENV,true,FROM);
+  const time=new Date("2026-12-28T17:26:49-05:00");
+  const {conversation,reply}=confirmed([{flavor:"Chocolate Chip",quantity:14}],time,options);
+  assert.match(reply,/tomorrow/);
+  assert.match(reply,/I can text you a checkout link so you can pay and reserve your cookies\. Want me to send it\?/);
+  assert.match(reply,/14 Chocolate Chip.*\$10.*checkout/i);
+  assert.match((await ask("Can you send the link?",conversation)).response,/checkout/i);
+  assert.equal(calls.length,0);
+  await ask("Yes.",conversation);
+  assert.equal(calls.length,2);
+  const {order}=JSON.parse(calls[0].options.body);
+  assert.deepEqual(order.line_items,[{name:"14 Chocolate Chip cookies",quantity:"1",base_price_money:{amount:1000,currency:"USD"}}]);
+  assert.equal(order.fulfillments[0].type,"PICKUP");
+  assert.equal(order.taxes[0].percentage,"6");
+  const sms=calls[1].options.body.get("Body");
+  assert.match(sms,/14 Chocolate Chip.*square\.link/);
+  assert.doesNotMatch(sms,/iversoncookies\.com/);
+  await ask("Yes.",conversation);
+  assert.equal(calls.length,2);
+});
+
+test("mixed cart never sends on negation, correction or insufficient inventory",async t=>{
+  const calls=mockFetch(t);
+  const opts=callOptions(ENV,true,FROM);
+  const items=[{flavor:"Chocolate Chip",quantity:14},{flavor:"Snickerdoodles",quantity:7}];
+  for(const phrase of ["don't text me","actually only seven","no thanks"]){
+    const {conversation,reply}=confirmed(items,NOW,opts);
+    assert.match(reply,/14 Chocolate Chip.*7 Snickerdoodles.*\$15/);
+    await answerOffer(conversation,phrase,opts);
+    await answerOffer(conversation,"yes",opts);
+  }
+  assert.equal(confirmed(items,NOW,opts,false).conversation.offer,undefined);
+  assert.equal(calls.length,0);
+  const {conversation}=confirmed(items,NOW,opts);
+  await answerOffer(conversation,"yes",opts);
+  assert.deepEqual(JSON.parse(calls[0].options.body).order.line_items.map(i=>i.base_price_money.amount),[1000,500]);
+});
+
+test("a shipping box marked Regular is never multiplied by a cookie count",()=>{
+  const box={items:[{name:"Chocolate Chip Cookies",id:"chip",description:"contains 21 cookies",variations:[{id:"box",name:"Regular",priceCents:1600}]}]};
+  assert.notEqual(parseOrderRequest(box,"14 chocolate chip cookies for pickup").kind,"ready");
+});
+
+test("Dec 28: a spoken flavor correction wins over the menu question",async()=>{
+  const conversation=createConversation();
+  conversation.awaitingFullMenu=true;
+  conversation.lastResponse="Want the full list, or is there a flavor you're after?";
+  assert.match((await ask("Snakeredoodle.",conversation)).response,/did you mean Snickerdoodles/i);
+  assert.match((await ask("Yes. That's correct.",conversation)).response,/how many Snickerdoodles/i);
+});
+
+test("failed checkout does not claim delivery or send a homepage",async t=>{
+  const calls=mockFetch(t,{squareOk:false});
+  const options=callOptions(ENV,true,FROM);
+  const {conversation}=confirmed([{flavor:"Chocolate Chip",quantity:14}],NOW,options);
+  assert.match((await answerOffer(conversation,"yes",options)).response,/nothing was reserved/i);
+  assert.equal(conversation.lastCheckout,undefined);
+  assert.equal(calls.length,1);
+});
+
+test("only a complete, exactly priced and unexpired cart can be sent",async t=>{
+  const calls=mockFetch(t);
+  const opts=callOptions(ENV,true,FROM);
+  for(const item of [{flavor:"Chocolate Chip",quantity:12},{flavor:"Chocolate Chip with Pecan",quantity:14}]){
+    assert.notEqual(confirmed([item],NOW,opts).conversation.offer?.kind,"checkout");
+  }
+  const {conversation}=confirmed([{flavor:"Chocolate Chip",quantity:14}],NOW,opts);
+  conversation.offer.expires=0;
+  assert.match((await answerOffer(conversation,"yes",opts)).response,/expired/);
+  assert.equal(calls.length,0);
+});
+
+test("a direct pickup request with the shipping snapshot uses the regular pack price",async t=>{
+  const calls=mockFetch(t);
+  const conversation=createConversation();
+  const options=callOptions(ENV,true,FROM);
+  const items=[{id:"chip",name:"Chocolate Chip Cookies",variations:[{id:"box",name:"Regular",priceCents:1600}]}];
+  const db={prepare:()=>({first:async()=>({json:JSON.stringify({items}),synced_at:NOW.getTime()})})};
+  const result=await runStructuredAgent("14 Chocolate Chip cookies for pickup",{conversation,db,now:NOW,callOptions:options});
+  assert.match(result.response,/14 Chocolate Chip cookies.*\$10 plus tax/);
+  assert.equal(calls.length,0);
 });

@@ -122,13 +122,16 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
   if (/^(?:(?:hi|hey|hello)[, ]+)?(?:i want|i need|i'd like|can i get|could i get|(?:do )?you (?:have|got)|do you sell) (?:some |any )?cookies?(?: please)?$/.test(text)) {
     return save([{intent:"CHECK_INVENTORY"}], "FAST_PATH");
   }
-  if (suggestion && /^(?:yes|yeah|yep|correct|right|that's right)(?: please)?$/.test(text)) {
+  if (suggestion && /^(?:yes|yeah|yep|correct|right|that's right)(?: please|[., ]+(?:that's )?(?:correct|right))?$/.test(text)) {
     return save([suggestion]);
   }
   if (suggestion && /^(?:no|nope|no thanks)$/.test(text)) {
     return save([{intent:"CHECK_INVENTORY"}]);
   }
-  const speech = stockSpeech(text);
+  const awaitingFlavor = previous.some(i=>i.intent==="CHECK_INVENTORY" && !i.flavor) ||
+    conversation.awaitingFullMenu || /flavou?r/i.test(conversation.lastResponse ?? "");
+  const speech = stockSpeech(text) ?? (awaitingFlavor && /^[a-z ]{6,28}$/.test(text)
+    ? stockSpeech("any " + text) : null);
   const correctionTurn = /^(?:no[, ]|sorry|actually|i (?:mean|meant)|rather)/.test(text);
   const priorHours = previous.at(-1)?.intent === "BUSINESS_HOURS";
   if (speech && productReferences(text).length <= 1 && !/\b(?:replace|change|swap|switch|rather)\b/.test(text)) {
