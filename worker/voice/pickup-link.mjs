@@ -164,7 +164,7 @@ async function sendLink(offer, options) {
     return { catalog_object_id: id, quantity: "1" };
   });
   const result = await fetch("https://connect.squareup.com/v2/online-checkout/payment-links", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(4000),
+    method: "POST", redirect: "manual", signal: AbortSignal.timeout(4000),
     headers: { Authorization: "Bearer " + env.SQUARE_ACCESS_TOKEN, "Content-Type": "application/json" },
     body: JSON.stringify({ idempotency_key: offer.id, order: {
       location_id: env.SQUARE_LOCATION_ID, line_items,
@@ -183,7 +183,7 @@ async function sendLink(offer, options) {
 async function sendSms({env, from}, body) {
   const sid = env.TWILIO_ACCOUNT_SID;
   const sms = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(4000),
+    method: "POST", redirect: "manual", signal: AbortSignal.timeout(4000),
     headers: { Authorization: "Basic " + btoa(sid + ":" + env.TWILIO_AUTH_TOKEN) },
     body: new URLSearchParams({ To: from, From: env.TWILIO_SMS_FROM,
       Body: body })

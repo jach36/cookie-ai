@@ -58,17 +58,21 @@ function fakeDb() {
   }) };
 }
 
-function mockFetch(t, { squareOk = true } = {}) {
+function mockFetch(t, { squareOk = true, squareStatus, twilioStatus } = {}) {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const entry = { url: String(url), options };
     calls.push(entry);
     if (entry.url.includes("connect.squareup.com")) {
+      if (squareStatus) return { ok: false, status: squareStatus,
+        json: async () => ({}) };
       if (!squareOk) return { ok: false, status: 500, json: async () => ({}) };
       return Response.json({
         payment_link: { url: "https://square.link/u/test123" },
       });
     }
+    if (twilioStatus) return { ok: false, status: twilioStatus,
+      json: async () => ({}) };
     return Response.json({ sid: "SMtest" });
   });
   return calls;
@@ -142,6 +146,10 @@ test("order flow: confirm, yes creates payment link and texts it", async t => {
     body.order.fulfillments[0].pickup_details.prep_time_duration, "PT3H");
   assert.match(body.idempotency_key, /CA-test-1.*VAR-SNICK-12/);
 
+  // Workers fetch rejects redirect:"error" without a compat flag;
+  // "manual" + the !ok checks treat any 3xx as failure instead.
+  for (const call of calls) assert.equal(call.options.redirect, "manual");
+
   const sms = calls.filter(c => c.url.includes("api.twilio.com"));
   assert.equal(sms.length, 1);
   const text = sms[0].options.body.get("Body");
@@ -198,6 +206,33 @@ test("Square failure texts website fallback and says so", async t => {
   const sms = calls.filter(c => c.url.includes("api.twilio.com"));
   assert.equal(sms.length, 1);
   assert.match(sms[0].options.body.get("Body"), /mode=pickup/);
+});
+
+test("302 from Square or Twilio is failure, never followed", async t => {
+  // Square 302 (redirect:"manual"): fallback website text, said so.
+  const calls = mockFetch(t, { squareStatus: 302 });
+  const conversation = createConversation();
+  await ask("12 snickerdoodles for pickup", conversation);
+  const yes = await ask("Yes", conversation);
+  assert.match(yes.response, /couldn't make that checkout link/);
+  assert.match(yes.response, /texted you the pickup website instead/);
+  for (const call of calls) assert.equal(call.options.redirect, "manual");
+  const sms = calls.filter(c => c.url.includes("api.twilio.com"));
+  assert.equal(sms.length, 1);
+  assert.match(sms[0].options.body.get("Body"), /mode=pickup/);
+  assert.doesNotMatch(sms[0].options.body.get("Body"), /square\.link/);
+});
+
+test("302 from Twilio on website link gives honest failure", async t => {
+  const calls = mockFetch(t, { twilioStatus: 302 });
+  const conversation = createConversation();
+  assert.match(
+    (await ask("Can you text me the website link?", conversation)).response,
+    /text the website link/);
+  const yes = await ask("Yes", conversation);
+  assert.match(yes.response, /couldn't confirm the text went through/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.redirect, "manual");
 });
 
 test("need channel / need quantity ask once, then confirm", async t => {
