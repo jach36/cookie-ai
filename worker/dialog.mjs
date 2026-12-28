@@ -2,15 +2,15 @@ import { ASSIST, emptySpeech } from "./ai/conversation/recovery.mjs";
 export function turn(raw,previous={},demo=false){
 const fields={},$=name=>fields[name]??={},state={},connected=true
 let pending=previous.pending||[],countAsked=previous.countAsked||false
-let fl='',amount=0,reply='',asking=false,question=null
+let fl='',amount=0,reply='',question=null
 function respond(t){reply=t}
 function stopCall(){}
 function read(){reply=previous.reply||'What can I check?'}
 function sync(){question={flavor:fields.flavor.value,qty:requested,dollars:lastWorth}}
 const menu=['Snickerdoodles','Chocolate chip cookies','Oatmeal raisin cookies','Butter crunch cookies','Peanut butter cookies','Chocolate chip cookies with pecan','Double fudge cookies','Chocolate chip cookies with walnut','Snickerdoodles with pecan','Macadamia white chocolate cookies','Almond butter crunch cookies with pecan']
 let lastFlavor='',lastAmount=0,ambiguous=false
-function resetContext(){pending=[];countAsked=false;offered=confirmTransfer=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
-let offered=false,confirmTransfer=false,requested=0,worth=0,lastWorth=0
+function resetContext(){pending=[];countAsked=false;worth=lastWorth=0;fl='';amount=0;lastFlavor='';lastAmount=0;ambiguous=false}
+let requested=0,worth=0,lastWorth=0
 const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const regular='Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern time.'
 function eastern(now=new Date()){
@@ -177,7 +177,7 @@ function hear(raw){
  requested=amount;lastWorth=worth;worth=0
  $('flavor').value=fl
  lastFlavor=fl;lastAmount=amount
- reply='';fl='';amount=0;asking=false;sync('wait');if(countAsked)question.exact=true
+ reply='';fl='';amount=0;sync('wait');if(countAsked)question.exact=true
 }
 
 fl=previous.fl||'';amount=previous.amount||0;worth=previous.worth||0;ambiguous=previous.ambiguous||false

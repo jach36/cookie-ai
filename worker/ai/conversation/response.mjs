@@ -21,9 +21,52 @@ function formatHour(hour) {
   return `${hour % 12 || 12} ${period}`;
 }
 
-function generateHoursResponse(data) {
+function generateScheduledHoursResponse(data) {
   if (data.status === "HOLIDAY_UNCONFIRMED") {
-    return "I don't have confirmed hours for the holiday yet.";
+    return data.holiday
+      ? `Our ${data.holiday} hours haven't been confirmed yet.`
+      : "Our holiday hours haven't been confirmed yet.";
+  }
+
+  if (data.status === "CLOSED") {
+    return data.holiday
+      ? `${data.label}, we're closed for ${data.holiday}.`
+      : `${data.label}, we're closed.`;
+  }
+
+  const opening = formatHour(data.openingHour);
+  const closing = formatHour(data.closingHour);
+  const verb = data.isPast ? "were" : "are";
+
+  return `${data.label}, our hours ${verb} ${opening} to ${closing} Eastern.`;
+}
+
+function generateHoursResponse(data) {
+  if (data.status === "REGULAR_HOURS") {
+    return "Regular hours are 10 AM to 8 PM Monday through Saturday, and noon to 6 PM Sunday, Eastern.";
+  }
+
+  if (data.status === "WEEKEND") {
+    const [saturday, sunday] = data.days;
+
+    return (
+      `This weekend: ${generateScheduledHoursResponse(saturday)} ` +
+      generateScheduledHoursResponse(sunday)
+    );
+  }
+
+  if (!data.isToday) {
+    return generateScheduledHoursResponse(data);
+  }
+
+  if (data.status === "HOLIDAY_UNCONFIRMED") {
+    return data.holiday
+      ? `Our ${data.holiday} hours haven't been confirmed yet.`
+      : "Our holiday hours haven't been confirmed yet.";
+  }
+
+  if (data.status === "CLOSED" && data.holiday && data.openingHour == null) {
+    return `We're closed today for ${data.holiday}.`;
   }
 
   const opening = formatHour(data.openingHour);
@@ -31,16 +74,26 @@ function generateHoursResponse(data) {
 
   switch (data.status) {
     case "OPENING_SOON":
-        return `The bakery opens soon! Today's hours are ${opening} to ${closing}.`;
+        return `We open at ${opening} today, and close at ${closing}.`;
 
     case "OPEN":
-        return `The bakery closes at ${closing} today.`;
+        return `We're open right now. We opened at ${opening} today and close at ${closing}.`;
 
     case "CLOSING_SOON":
-        return `The bakery's still open, but it closes at ${closing}. I'd head over soon if you're coming!`;
+        return `We're still open, but we close at ${closing} today. I'd head over soon if you're coming!`;
 
-    case "CLOSED":
-        return `The bakery's currently closed. Today's hours are ${opening} to ${closing}.`;
+    case "CLOSED": {
+        if (data.beforeOpening) {
+          return `We're not open yet. We open at ${opening} today and close at ${closing}.`;
+        }
+
+        const tomorrow =
+          data.nextDay?.status === "SCHEDULED"
+            ? ` We open again tomorrow at ${formatHour(data.nextDay.openingHour)}.`
+            : "";
+
+        return `We're closed for today. Today's hours were ${opening} to ${closing}.${tomorrow}`;
+    }
 
     default:
         return "I'm having trouble checking the hours right now.";
@@ -227,7 +280,7 @@ export function generateConversationResponse(executed, previousStock = []) {
         responses.push(
           result.success
             ? generateHoursResponse(result.data)
-            : "I couldn't confirm the hours for that day."
+            : "Which day did you mean — today, tomorrow, or a specific day like Saturday?"
         );
         break;
 

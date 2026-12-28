@@ -1,6 +1,9 @@
 import { createInventoryRequest } from "../../inventory/requests/requests.mjs";
 import { enqueueRequest } from "../../inventory/requests/repository.mjs";
-import { getBusinessStatus } from "../../business/hours.mjs";
+import {
+  getBusinessHours,
+  getBusinessStatus,
+} from "../../business/hours.mjs";
 import { getPricing } from "../../business/pricing.mjs";
 import { MENU, BUSINESS_RULES } from "../../business/menu.mjs";
 import {
@@ -11,11 +14,13 @@ export async function executeAction(action, now = new Date(), db = null, callId 
   switch (action.type) {
 
     case "GET_HOURS": {
-      if (action.day?.toLowerCase() !== "today") {
+      const data = getBusinessHours(action.day ?? "today", now);
+
+      if (!data) {
         return {
           type: action.type,
           success: false,
-          reason: "FUTURE_SCHEDULE_NOT_IMPLEMENTED",
+          reason: "UNKNOWN_DAY",
           day: action.day,
         };
       }
@@ -23,7 +28,7 @@ export async function executeAction(action, now = new Date(), db = null, callId 
       return {
         type: action.type,
         success: true,
-        data: getBusinessStatus(now),
+        data,
       };
     }
 

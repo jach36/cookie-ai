@@ -50,3 +50,20 @@ test("Conversational fallback separates small talk from unresolved bakery facts"
   assert.equal(cleanIntents(unknown, "Where is your store?")[0].intent, "UNKNOWN");
   assert.equal(simpleIntent("Could I chat with whoever is in charge?").intents[0].intent,"TRANSFER");
 });
+
+test("Hours questions keep the requested future day", () => {
+  const cases = [
+    ["What time do you open tomorrow?", "tomorrow"],
+    ["What are your hours on Saturday?", "Saturday"],
+    ["What time do you open next Saturday?", "next Saturday"],
+    ["What are your hours this weekend?", "this weekend"],
+    ["What time do you open on December 28?", "december 28"],
+    ["What are your Christmas Day hours?", "christmas day"],
+  ];
+
+  for (const [text, day] of cases) {
+    const intent = simpleIntent(text)?.intents[0];
+    assert.equal(intent?.intent, "BUSINESS_HOURS", text);
+    assert.equal(intent?.day, day, text);
+  }
+});

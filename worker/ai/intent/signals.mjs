@@ -55,9 +55,27 @@ function singleTopic(message) {
   if (wantsTransfer(text)) add("TRANSFER");
   const days = text.match(/\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g) ?? [];
   if (days.length > 1) return null;
-  const day = days[0]?.replace(/s$/,"");
+
+  // Preserve the requested day exactly enough for the hours tool to
+  // resolve it: a weekday, a calendar date, a named holiday, or a
+  // weekend. Dropping it here is what made future-hours questions
+  // fall back to "couldn't confirm".
+  const weekday = days[0]?.replace(/s$/,"");
+  const weekdayPrefix = text.match(/\b(next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/)?.[1];
+  const calendarDate = text.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s+\d{4})?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
+  const namedHoliday = text.match(/\b(?:christmas eve|christmas day|christmas|new year's eve|new years eve|new year's day|new years day|new year|independence day|fourth of july|july fourth)\b/)?.[0];
+  const day =
+    text.match(/\b(?:next weekend|this weekend|weekend|next week|holiday)\b/)?.[0] ??
+    namedHoliday ??
+    calendarDate ??
+    (weekday
+      ? /^(today|tomorrow)$/.test(weekday)
+        ? weekday
+        : `${weekdayPrefix ? `${weekdayPrefix} ` : ""}${weekday[0].toUpperCase()}${weekday.slice(1)}`
+      : null);
+
   if (/\b(hours|open|opens|opening|close|closes|closing|how late|what time|shut)\b/.test(text)) {
-    add("BUSINESS_HOURS", day ? {day:/^(today|tomorrow)$/.test(day) ? day : day[0].toUpperCase()+day.slice(1)} : {});
+    add("BUSINESS_HOURS", day ? {day} : {});
   }
   if (/\b(menu|flavou?rs|varieties|kinds|types)\b/.test(text)) add("MENU");
   if (/\b(balance|points?|left on|money left)\b/.test(text) && /\b(gift|reward|loyalty|coupon)\b/.test(text)) add("REWARDS_BALANCE");
@@ -80,7 +98,9 @@ function singleTopic(message) {
     if (price) add("PRICING", fields);
     if (flavors.length && stock) add("CHECK_INVENTORY", fields);
   }
-  if (/\b(?:this weekend|next week|holiday|christmas|thanksgiving|easter)\b/.test(text)) return null;
+  // Thanksgiving and Easter dates move each year; leave those to the
+  // model rather than guessing a date deterministically.
+  if (/\b(?:thanksgiving|easter)\b/.test(text)) return null;
   if (!candidates.length && /\b(jokes?|funny|laugh|favorite|favourite|robot|how are you)\b/.test(text) && !stock) add("GENERAL");
   return candidates.length === 1 ? {intents:candidates} : null;
 }

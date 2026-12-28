@@ -26,16 +26,38 @@ export function buildRelayUrl(publicBaseUrl) {
   return url.toString();
 }
 
+const TTS_PROVIDERS = new Set(["Google", "Amazon", "ElevenLabs"]);
+
 export function buildConversationRelayTwiml(env) {
   const relayUrl = buildRelayUrl(
     env.PUBLIC_BASE_URL
   );
 
+  // Cookie's voice is chosen here, when Twilio connects the call.
+  // Set VOICE_TTS_PROVIDER (Google, Amazon, or ElevenLabs) and
+  // VOICE_ID in the Worker environment; unset means Twilio's default.
+  const attributes = [`url="${escapeXml(relayUrl)}"`];
+  const provider = env.VOICE_TTS_PROVIDER?.trim();
+  const voice = env.VOICE_ID?.trim();
+  if (provider && TTS_PROVIDERS.has(provider)) {
+    attributes.push(`ttsProvider="${provider}"`);
+    if (provider === "ElevenLabs") {
+      attributes.push('elevenlabsTextNormalization="on"');
+    }
+  }
+  if (voice && /^[\w.-]+$/.test(voice)) {
+    attributes.push(`voice="${escapeXml(voice)}"`);
+  }
+  const language = env.VOICE_LANGUAGE?.trim();
+  if (language && /^[a-z]{2,3}-[A-Z]{2}$/.test(language)) {
+    attributes.push(`language="${language}"`);
+  }
+
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<Response>",
     "  <Connect>",
-    `    <ConversationRelay url="${escapeXml(relayUrl)}" />`,
+    `    <ConversationRelay ${attributes.join(" ")} />`,
     "  </Connect>",
     "</Response>"
   ].join("\n");

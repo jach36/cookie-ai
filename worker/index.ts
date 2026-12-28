@@ -3,12 +3,20 @@ import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { handleRelay } from "./voice/relay.mjs";
+import { handleSmsWebhook } from "./voice/sms.mjs";
 import { validateTwilioRequest } from "./voice/signature.mjs";
 
 const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Simulate an authenticated owner during local development.
     const url = new URL(request.url);
+
+    // Twilio forwards inbound SMS to this webhook; the reply goes
+    // back as TwiML. SMS_PATH defaults to the voice path secret.
+    const smsPath = env.SMS_PATH || env.VOICE_PATH;
+    if (smsPath && url.pathname === "/sms/" + smsPath) {
+      return handleSmsWebhook(request, env, env.DB);
+    }
 
     // Twilio ConversationRelay connection
     if (url.pathname === "/voice/relay/") {
