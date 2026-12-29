@@ -244,7 +244,8 @@ export async function runStructuredAgent(
     baseUrl = "http://ollama:11434",
     signal,
     ctx = null,
-    catalogDeps = null
+    catalogDeps = null,
+    planTurn = null
   } = {}
 ) {
   const start = performance.now();
@@ -383,7 +384,11 @@ if (offerAnswer?.recheck) {
 
 } else {
   try {
-    detected = await interpretTasks(message, baseUrl, model, conversation, signal, ai);
+    detected = await planTurn?.(ai) ?? await interpretTasks(message, baseUrl, model, conversation, signal, ai);
+    if (detected.controls?.includes("RECAP") && detected.recapText) {
+      return finish({detected, response:detected.recapText, source:detected.source,
+        responseSource:"RECAP", boundaryState:"NORMAL", executed:{results:[]}});
+    }
   } catch (error) {
     if (signal?.aborted) throw error;
     detected = { intents: [{ intent: "UNKNOWN" }], source: "UNAVAILABLE" };

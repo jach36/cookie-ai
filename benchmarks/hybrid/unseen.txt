@@ -1,0 +1,110 @@
+# Hours
+H:Friday|What time are your doors open this Friday?|H:Saturday|Is it the same deal Saturday?
+H:Monday|Could I come in Monday morning?|H:Sunday|How does that compare to Sunday?
+H|Did I miss closing already?|H:tomorrow|When do you start again tomorrow?
+H:Saturday|How late could I pick something up Saturday?|H:Friday|And Friday night instead?
+H:Wednesday|When's the earliest I can pop by Wednesday?|H:Thursday|Sorry I had Thursday in mind.
+H:tomorrow|Do you open before lunch tomorrow?|H:Sunday|Even on a Sunday?
+H:Sunday|What are your opening hours on Sunday?|H:Tuesday|What if I came Tuesday?
+H|Is the counter still open for business?|H:Monday|When would you close on Monday?
+H:Thursday|What's your Thursday closing time?|H:Friday|What about on Fridays?
+H|If I come now will the store be open?|H:Saturday|When do you guys open Saturday mornings?
+# Pricing
+P:$35|How far would thirty five dollars go?|P:$45|And if I spent forty five instead?
+P:28|What's it cost for twenty eight cookies?|P:14|Cut that quantity in half, what's the total?
+P:$5|How many regulars in the five dollar pack?|P:$15|And in the fifteen dollar pack?
+P:p:14|What's the price for 14 peanut butter cookies?|P:p:21|What would 21 of those cost me?
+P:$40|What does a $40 box come with quantity wise?|P:$50|How about a fifty dollar one?
+P:7|What do you charge for seven cookies?|P:21|What if I tripled it?
+P:$30|For thirty dollars how many cookies am I getting?|P:$10|Sorry my budget is only ten dollars.
+P:o:21|How much for 21 oatmeal raisin cookies?|P:o:7|And just seven of the same kind?
+P:$25|How many are in a $25 bag of cookies?|P:$20|Scratch that, twenty bucks instead.
+P:35|Can you price thirty five regular cookies?|P:42|Give me the cost for forty two as well.
+# Missing detail
+S:c|Is there chocolate chip in the display right now?|S:c:11|I'd need eleven of those.
+S:18|Are eighteen cookies available right now?|S:b:18|Butter crunch is the kind I meant.
+S:p|Have you got peanut butter in stock today?|S:p:8|Eight if possible.
+S:s|Did you run out of the sugar ones?|S:s:21|Twenty one would do it.
+S:6|Any chance you have six cookies on hand?|S:f:6|The double fudge kind.
+S:o|Can somebody see if there's oatmeal raisin left?|S:o:14|Make it fourteen, please.
+S:b|Got any butter crunch in the store today?|S:b:3|Just three if that's okay.
+S:15|Do you have 15 cookies in stock?|S:c:15|I was thinking chocolate chip.
+S:f|Y'all got any of that double fudge left today?|S:f:9|I could use nine.
+S:s|Is there any snickerdoodle left in the case?|S:s:7|Only seven thanks.
+# Revisions
+S:p:14|Can you check the case for 14 peanut butter cookies?|S:p:7|Let's go with half that amount.
+S:c:9|Could I find nine chocolate chip there today?|S:c:18|I meant twice as many.
+S:s:21|Can you see if there are 21 sugar cookies?|S:b:21|Keep the count but switch them to butter crunch.
+S:f:8|I want eight double fudge cookies please.|S:f:12|Actually a dozen of them.
+S:o:7|Is seven oatmeal raisin a possibility today?|S:o:14|Double that number for me.
+S:b:4|Are four butter crunch available for pickup?|S:s:4|Change those to snickerdoodles instead.
+S:c:10|Can the shop check for ten chocolate chip?|S:c:7|My mistake, only seven.
+S:p:12|I was looking for twelve peanut butter cookies.|S:p:6|Just half of that, sorry.
+S:f:6|Can you check if there are six double fudge left?|S:o:6|Make that oatmeal raisin instead of double fudge.
+S:s:14|Are 14 snickerdoodles still available today?|S:s:28|Actually make it 28 of those.
+# Multi-item edits
+S:c:7,S:b:14|I'd like seven chocolate chip and fourteen butter crunch.|S:c:7,S:b:21|Bump the second flavor to 21.
+S:s:4,S:p:9|Can you check for four sugar and nine peanut butter?|S:s:8,S:p:9|Double the first flavor only.
+S:f:14,S:o:7|I need fourteen double fudge and seven oatmeal raisin.|S:f:14,S:o:14|Make the 2nd one fourteen as well.
+S:b:6,S:c:10|I'm after six butter crunch and ten chocolate chip cookies.|S:b:3,S:c:10|Half as many of the first kind.
+S:o:12,S:s:4|Do you have twelve oatmeal raisin and four snickerdoodles?|S:o:12,S:s:7|Change just the sugar ones to seven.
+S:p:7,S:f:7|Can I get seven peanut butter and seven double fudge?|S:p:14,S:f:7|Make the peanut butter fourteen, leave the rest.
+S:c:14,S:s:21|Are fourteen chocolate chip and twenty one sugar cookies available?|S:c:14,S:s:28|Last one should be twenty eight.
+S:b:9,S:o:2|I need nine butter crunch and two oatmeal raisin cookies.|S:b:6,S:o:2|The 1st one should be six.
+S:f:5,S:p:4|Could you look for five double fudge and four peanut butter cookies?|S:f:7,S:p:7|Actually can we do seven of each?
+S:s:7,S:c:14|Is there enough for seven snickerdoodles and fourteen chocolate chip?|S:s:14,S:c:7|Swap those two quantities please.
+# Recap
+S:c:21|Can you check stock for 21 chocolate chip?|RECAP|Tell me which cookies and how many I just said.
+S:p:7,S:s:14|I need 7 peanut butter and 14 snickerdoodles.|RECAP|Read my list back to me please.
+S:o:14|Are there fourteen oatmeal raisin cookies available?|RECAP|Remind me how many and which kind I asked you to check.
+S:b:4,S:f:12|I want four butter crunch and twelve double fudge.|RECAP|What's on my list so far?
+S:f:28|I could use 28 double fudge cookies.|RECAP|What was my cookie request again?
+S:s:21,S:c:7|Check on 21 sugar and 7 chocolate chip please.|RECAP|Could you go over both counts again?
+S:b:7|Any luck finding seven butter crunch cookies?|RECAP|Can you say my selection back?
+S:p:3,S:o:6|Have you got three peanut butter and six oatmeal raisin?|RECAP|Can you confirm what I asked you for?
+S:s:14|Do you have 14 sugar cookies in the case?|RECAP|What did I tell you I wanted?
+S:c:7,S:f:21|Can you check seven chocolate chip and twenty one double fudge?|RECAP|Repeat both flavors with their quantities for me.
+# Multiple topics
+M,H:Friday|What varieties do you carry and what time do you close Friday?|H:Sunday|How late on Sunday?
+H,P:$15|Are you open now and how many come in a $15 bag?|P:$30|How about for thirty bucks?
+P:21,M|What's the cost for 21 cookies and what flavors are there?|H|How late is the store open?
+S:s:7,H|Do you have seven sugar cookies and are the doors still open?|S:s:14|Actually I need fourteen of them.
+H:Sunday,T|When do you open Sundays and can I talk to the manager?|H:Friday|What time do you start on Friday?
+S:p:14,R|Do you have 14 peanut butter and can I reserve them?|P:p:14|How much would those peanut butter cookies cost?
+M,P:$10|What flavors can I choose from and how many cookies for $10?|S:c:7|Could you check stock on seven chocolate chip?
+H:Saturday,S:b|What are Saturday hours and is there any butter crunch left?|S:b:7|I need seven of those.
+H:tomorrow,P:7|When do you open tomorrow and what do seven cookies cost?|M|Which kinds do you carry?
+H:Wednesday,M|When do you close Wednesday and can I hear your menu?|P:$25|What do I get for 25 dollars?
+# Detours
+S:c|Are there chocolate chips left in the store?|H|Hold on, when do you close tonight?|S:c:14|Okay, fourteen of those.
+S:p|Any peanut butter in the case today?|P:$5|Before I decide, how many come in a five dollar bag?|S:p:7|Then check for seven of them.
+S:s|Can I still get sugar cookies there?|H:Saturday|Wait what are your Saturday hours?|S:s:12|Twelve please, for that first question.
+S:b|Can you tell if butter crunch is available?|M|Before that could I hear the flavors?|S:b:4|I'll stick with four of the original kind.
+S:f|How about double fudge, have any left?|H|First are you folks still open?|S:f:11|Eleven would work.
+S:o|Do you have oatmeal raisin in the shop?|H:Sunday|Real quick, when do you open Sundays?|S:o:3|For the cookies I meant three.
+S:s|Any snickerdoodles on hand this afternoon?|P:14|Quick question, what does fourteen cost?|S:s:14|Okay check for that many then.
+S:p|Got peanut butter cookies left by any chance?|H|How late can I get there today?|S:p:21|Great, twenty one please.
+S:c|Are you out of chocolate chip already?|H:tomorrow|Before that, are you open tomorrow?|S:c:7|Seven of the ones I asked about.
+S:b|Any butter crunch available this afternoon?|H:Friday|When do you close on Fridays by the way?|S:b:8|I'd be looking for eight.
+# Topic changes
+M|Could you run through your cookie flavors?|P:$35|How many regular cookies for $35?
+H:Saturday|Can I stop in on Saturday morning?|S:p:6|Can you check for six peanut butter this afternoon?
+P:14|What do you charge for fourteen cookies?|H:Sunday|What time are you open on Sundays?
+S:o:12|Got a dozen oatmeal raisin left in the case?|T|Let me speak to someone at the counter please.
+R|Could you hold some cookies if I pay ahead?|H|How soon are you closing?
+H|When does the shop shut for the day?|M|Can you tell me your flavor selection?
+S:f:7|I'd like seven double fudge if you've got them.|P:$10|How many cookies would a ten dollar bag have?
+P:$45|How many regular cookies can I buy with $45?|S:s:3|Can I check on three sugar cookies?
+M|Can you name your cookie varieties?|S:b:14|Do you have fourteen butter crunch right now?
+H:Tuesday|What time is opening on Tuesdays?|R|Can the shop put some aside for me?
+# Closing
+P:$20|How many cookies could I pick up for twenty dollars?|GOODBYE|Great, thanks so much, bye!
+H:Monday|When's closing time Monday evening?|GOODBYE|Okay. Thanks. Goodbye!
+M|What flavors do you usually make?|GOODBYE|That's it, take care!
+S:c:7|Got enough for seven chocolate chip this morning?|GOODBYE|Thank you, that's everything.
+P:28|Can you tell me the price for 28 cookies?|GOODBYE|All set here. Bye now.
+H|Are the doors open at the moment?|GOODBYE|Perfect, that's all I needed. Goodbye.
+P:$15|How many cookies does fifteen dollars cover?|GOODBYE|Thanks, have a good day!
+M|Which flavors are on your menu today?|GOODBYE|Alright. That's all.
+H:Sunday|What's the latest I can visit Sunday?|GOODBYE|Well, thank you, bye.
+P:$50|How many regular cookies for fifty dollars?|GOODBYE|Appreciate it, goodbye!

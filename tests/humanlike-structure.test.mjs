@@ -315,3 +315,27 @@ test("overlapping speech keeps the interrupted caller turn without an undelivere
   assert.equal(history[0].assistant,null);
   assert.equal(history[1].assistant,socket.sent.at(-1).token);
 });
+
+test("hybrid relay reads corrected quantities twice after an hours detour",async()=>{
+  const plans=[[14,7],[14,21]];
+  const {session,socket}=await relaySession({RELAY_AGENT:"hybrid",AI_PROVIDER:"cloudflare",AI:{
+    async run(){
+      const counts=plans.shift();
+      return {response:{labels:counts.map((quantity,i)=>({intent:"CHECK_INVENTORY",
+        flavor:i?"Peanut Butter":"Chocolate Chip",quantity,day:"",dollarAmount:0}))}};
+    }
+  }});
+  session.simulationTime=new Date("2026-12-22T14:00:00-05:00");
+  async function say(voicePrompt){
+    await handleVoiceEvent({type:"prompt",last:true,voicePrompt},session,socket,null);
+    return socket.sent.at(-1).token;
+  }
+  await say("Check 14 chocolate chip and seven peanut butter");
+  await say("Actually make the second one 21");
+  await say("What time do you close?");
+  for(const prompt of ["Read my order back","Can you repeat that?"]){
+    assert.match(await say(prompt),/14 Chocolate Chip and 21 Peanut Butter/);
+  }
+  assert.equal(plans.length,0);
+  assert.equal(session.conversation.history.length,5);
+});
