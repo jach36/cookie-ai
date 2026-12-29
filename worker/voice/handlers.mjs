@@ -1,4 +1,5 @@
 import { callOptions } from "./pickup-link.mjs";
+import { rememberSpoken, trimHistory } from "../ai/conversation/memory.mjs";
 import { CALL_GREETING, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
 import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn, captureTurn, captureFlag } from "./session.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
@@ -139,6 +140,7 @@ function handleSetup(event, session, socket) {
     caller: event.from ?? null, startedAt: Date.now(),
     transcript: [], flags: {},
   };
+  session.conversation.opening = CALL_GREETING;
   session.lastSpokenResponse = CALL_GREETING;
   captureTurn(session, "cookie", CALL_GREETING);
 
@@ -221,6 +223,11 @@ async function handlePrompt(event, session, socket, db) {
     const conversation = structuredClone(
       session.conversation
     );
+
+    // Keep the caller's final speech even if a later utterance supersedes this
+    // turn. A successful commit replaces this with the same turn plus its reply.
+    session.conversation.history.push({customer:message,assistant:null,timestamp:Date.now()});
+    trimHistory(session.conversation);
 
     // Run Cookie's structured AI agent
     const result = await runStructuredAgent(
@@ -365,7 +372,7 @@ async function handlePrompt(event, session, socket, db) {
       message, orderChannel: session.conversation.orderChannel,
     });
     session.lastSpokenResponse = spoken;
-    session.conversation.lastResponse = spoken;
+    rememberSpoken(session.conversation,spoken);
     captureTurn(session, "cookie", spoken);
 
     // Send Cookie's response

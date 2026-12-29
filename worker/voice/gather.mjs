@@ -1,3 +1,4 @@
+import { recordStaffReply, rememberSpoken } from "../ai/conversation/memory.mjs";
 import { speechHints } from "../ai/intent/speech.mjs";
 import { CALL_GREETING } from "./messages.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
@@ -81,7 +82,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
   }
 
-  if (!key) { state.lastSpokenResponse = CALL_GREETING; captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
+  if (!key) { state.conversation.opening = CALL_GREETING; state.lastSpokenResponse = CALL_GREETING; captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
 
   if (state.requestId) {
     const request = await findRequest(db, state.requestId);
@@ -95,6 +96,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     const reply = guard(request.status === "COMPLETED"
       ? buildConfirmedReply(request, state.conversation, businessNow, options)
       : timeout);
+    recordStaffReply(state.conversation,reply,request.status==="COMPLETED");
     captureTurn("cookie", reply);
     return next(reply);
   }
@@ -124,6 +126,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     if (turn.transfer || turn.directTransfer) state.capture.flags.transferRequested = true;
     if (turn.end) { state.capture.flags.resolved = true; return finishCapture(turn.text); }
     turn = { ...turn, text: guard(turn.text) };
+    rememberSpoken(state.conversation,turn.text);
     captureTurn("cookie", turn.text);
     if (turn.requestId) {
       state.requestId = turn.requestId;

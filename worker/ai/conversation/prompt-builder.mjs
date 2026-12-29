@@ -1,3 +1,4 @@
+import { memoryContext } from "./memory.mjs";
 import { PERSONALITY } from "./personality-config.mjs";
 
 const CATEGORY_INSTRUCTIONS = {
@@ -55,14 +56,15 @@ export function buildConversationPrompt(
   message,
   conversation
 ) {
-  const history = conversation.history
-    .slice(-4)
+  const {recent,...memory}=memoryContext(conversation);
+  const history = recent
     .map(turn =>
-      `Caller: ${turn.customer}\nCookie: ${turn.assistant}`
+      (turn.customer ? `Caller: ${turn.customer}\n` : "") + (turn.assistant ? `Cookie: ${turn.assistant}` : "")
     )
     .join("\n");
 
   return [
+    JSON.stringify(memory),
     history
       ? `Previous conversation:\n${history}`
       : "",

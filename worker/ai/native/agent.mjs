@@ -1,3 +1,4 @@
+import { trimHistory } from "../conversation/memory.mjs";
 import { nextAssist, recoverReply } from "../conversation/recovery.mjs";
 import { MENU_CHUNK, joinResponses } from "../conversation/response.mjs";
 import { prepareTurn, rememberItems, turnContext } from "./interpret.mjs";
@@ -41,7 +42,7 @@ function conversational(text, conversation) {
 
 function transcript(conversation, message) {
   const messages = [{ role: "system", content: system }];
-  for (const {customer, assistant} of conversation.history.slice(-6)) {
+  for (const {customer, assistant} of conversation.history) {
     messages.push({role:"user", content:customer});
     if (assistant) messages.push({role:"assistant", content:assistant});
   }
@@ -68,7 +69,7 @@ export async function runAgent(message, {
   const finish = (response, source = "NATIVE") => {
     if (response?.includes(MENU_CHUNK)) conversation.awaitingFullMenu = true;
     conversation.history.push({ customer:message, assistant:response, timestamp:now.getTime() });
-    conversation.history = conversation.history.slice(-6);
+    trimHistory(conversation);
     conversation.lastResponse = response;
     const milliseconds = Math.round(performance.now() - started);
     return {

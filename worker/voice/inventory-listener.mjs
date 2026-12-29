@@ -1,3 +1,4 @@
+import { recordStaffReply } from "../ai/conversation/memory.mjs";
 import { offerPickup } from "./pickup-link.mjs";
 import {
   findRequest
@@ -242,7 +243,7 @@ async function waitForInventoryResult({
       )
     );
 
-    session.conversation.lastResponse = reply;
+    recordStaffReply(session.conversation,reply,request?.status==="COMPLETED");
 
     session.lastActivity = Date.now();
 

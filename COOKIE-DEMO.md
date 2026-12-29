@@ -119,3 +119,9 @@ Each new completed voice review can index one eligible high-confidence request. 
 When a turn needs the AI classifier, Cookie searches up to 200 recent eligible examples using cosine similarity. Only the best matching intent label is supplied to the classifier. Other callers' words and past answers are never placed in the prompt. Scores below 0.82, competing labels within 0.04, lookup errors and timeouts fall back to normal classification. These are initial thresholds, not accuracy guarantees. Fast-path, handbook and context matches avoid the lookup. Marking a call bad excludes its example on the next lookup.
 
 Embedding requests add AI usage for eligible calls and ambiguous turns. Enable for customer traffic only after addressing disclosure and consent. The protections for sensitive text are best effort. Treat vectors and original transcripts as private.
+
+## Conversation memory v2
+
+The structured voice agent keeps a per-call history and tracks open work, completed requests, pending questions, order channel, offers and arrival context. The classifier, clarification prompts and model-generated small talk receive the current call's prior exchanges. Rule-based fast paths still avoid a model request. Ordinary calls retain their full dialogue. For long calls, the oldest exchanges drop out after approximately 16,000 characters and up to 32 recently completed tasks remain available. This is separate from post-call transcript storage and retrieval.
+
+To test locally run `node --test tests/conversation-memory.test.mjs tests/humanlike-structure.test.mjs`. On a test call ask how many cookies come in a $20 bag, follow up with "What about $25?", then say "Okay. Thank you. Goodbye." Expected quantities are 28 and 35 regular cookies. A separate test is to ask about sugar cookies, ask about closing time when Cookie requests a quantity, then say "Seven please." Cookie should retain Snickerdoodles as the requested flavor.
