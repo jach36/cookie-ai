@@ -1,3 +1,4 @@
+import { runHybridAgent } from "../worker/ai/hybrid.mjs";
 import { createConversation } from "../worker/ai/conversation/memory.mjs";
 import { runStructuredAgent } from "../worker/ai/structured-agent.mjs";
 import { runLlmFirstAgent } from "../worker/ai/llm-first.mjs";
@@ -36,11 +37,47 @@ async function run(engine,c,conversation){
   const ms=Math.round(performance.now()-start);
   const actual=result.detected?.intents ?? (result.responseSource==="HOURS"?
     [{intent:"BUSINESS_HOURS",day:result.hoursDay==="today"?null:result.hoursDay}]:[]);
+  if(engine==="hybrid" || process.argv.includes("--hybrid")) return {
+    message:c.message, actual, source:result.source, reply:result.response, ms, usage,
+    controls:result.detected?.controls, knowledge:result.detected?.knowledge,
+    path:result.path, draft:conversation.draft, ended:result.executed?.results?.some(t=>t.endCall)
+  };
   const labels=tasks=>tasks.map(i=>i.intent).sort().join(",");
   const available=result.source!=="UNAVAILABLE";
   return {id:c.id,category:c.category,engine,model,message:c.message,expected:c.expected,
     actual,source:result.source,reply:result.response,ms,usage,
     exact:available && clean(actual)===clean(c.expected),labels:available && labels(actual)===labels(c.expected)};
+}
+if(process.argv.includes("--hybrid")){
+  const suite="hybrid-v1";
+  if(previous.some(r=>r.suite!==suite || r.model!==model)) throw Error("Use a separate results file");
+  engines.hybrid=runHybridAgent;
+  const queue=[];
+  let category,id=0;
+  for(const line of readFileSync(new URL("../benchmarks/hybrid/unseen.txt",import.meta.url),"utf8").trim().split(/\r?\n/)){
+    if(line.startsWith("#")){category=line.slice(2);continue;}
+    if(!line.trim()) continue;
+    id++;
+    const fields=line.split("|");
+    for(let i=0;i<3;i++){
+      const engine=Object.keys(engines)[(id+i)%3];
+      if(!seen.has(id+":"+engine)) queue.push({id,category,engine,fields});
+    }
+  }
+  async function replay(){
+    while(queue.length){
+      const {id,category,engine,fields}=queue.shift();
+      const conversation=createConversation(),turns=[];
+      for(let i=0;i<fields.length;i+=2){
+        const turn=await run(engine,{message:fields[i+1]},conversation);
+        if(turn.usage.errors.length) throw Error(turn.usage.errors.join(","));
+        turns.push({...turn,expected:fields[i]});
+      }
+      appendFileSync(file,JSON.stringify({suite,model,id,category,engine,turns})+"\n");
+    }
+  }
+  await Promise.all(Array.from({length:5},replay));
+  process.exit(0);
 }
 if(process.argv.includes("--replays")){
   const calls=[
