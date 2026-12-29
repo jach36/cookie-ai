@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { captureConversation, getConversation, labelConversation, exportTestCases } from "../worker/training/capture.mjs";
+import { captureConversation, listConversations, getConversation, labelConversation, exportTestCases } from "../worker/training/capture.mjs";
 import { trainingExamples } from "../worker/training/review.mjs";
 import { cleanupVoiceSession, createVoiceSession } from "../worker/voice/session.mjs";
 
@@ -23,7 +23,7 @@ function setup() {
   const jobs=[], prompts=[];
   const ctx={waitUntil:p=>jobs.push(p)};
   const result={verdict:"good",turn:0,intent:"BUSINESS_HOURS",confidence:0.97,tag:"none"};
-  const env={AI:{run:async (_,input)=>{
+  const env={POST_CALL_REVIEW:"true",AI:{run:async (_,input)=>{
     if(input.text) return {data:[Array.from({length:384},(_,i)=>i===0?1:0)]};
     prompts.push(input.messages[1].content);
     return {response:{labels:[result]}};
@@ -144,4 +144,24 @@ test("unrelated vectors, conflicting matches and embedding outages leave the cla
   result.intent="FAQ_shipping";
   await run();
   assert.equal(await retrieveHint(db,env,query),"");
+});
+
+test("manual review saves transcripts without classification or indexing and respects staff labels",async()=>{
+  for(const flag of [undefined,"false"]){
+    const {env,db,call,run}=setup();
+    if(flag===undefined) delete env.POST_CALL_REVIEW;
+    else env.POST_CALL_REVIEW=flag;
+    env.AI_PROVIDER="cloudflare";
+    let calls=0;
+    env.AI.run=async()=>{calls++;throw Error("Unexpected AI request");};
+    await run();
+    assert.equal(calls,0);
+    const queue=await listConversations(db,{stage:"review"});
+    assert.deepEqual(queue.map(r=>r.id),[call.id]);
+    assert.equal(queue[0].transcript[0].text,call.transcript[0].text);
+    assert.equal(queue[0].flags.aiReview,undefined);
+    await labelConversation(db,call.id,{label:"good"});
+    assert.deepEqual(await listConversations(db,{stage:"review"}),[]);
+    assert.equal((await listConversations(db,{stage:"staff"}))[0].id,call.id);
+  }
 });

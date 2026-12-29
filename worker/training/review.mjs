@@ -76,6 +76,7 @@ export async function reviewCall(db,record,env) {
 }
 
 export const stageSQL = `CASE WHEN label IS NOT NULL THEN 'staff'
+  WHEN channel = 'voice' AND json_extract(flags_json,'$.aiReview.stage') IS NULL THEN 'review'
   ELSE json_extract(flags_json,'$.aiReview.stage') END`;
 
 // An intent example is a caller utterance and label, never a generated answer.

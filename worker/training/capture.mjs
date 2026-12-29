@@ -173,8 +173,7 @@ export async function saveConversation(db, record) {
 export function captureConversation(db, input, ctx = null, env = {}) {
   const record = buildConversationRecord(input);
   const saving = saveConversation(db, record);
-  const enabled = record.channel === "voice" && env?.POST_CALL_REVIEW !== "false" &&
-    (env?.AI?.run || env?.AI_PROVIDER || env?.POST_CALL_REVIEW === "true");
+  const enabled = record.channel === "voice" && env?.POST_CALL_REVIEW === "true";
   const background = enabled ? saving.then(ok => ok && reviewCall(db,record,env)) : saving;
   if (ctx?.waitUntil) {
     ctx.waitUntil(background);
