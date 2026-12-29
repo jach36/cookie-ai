@@ -24,6 +24,7 @@ test("consent sends one editable cart, with no personal information or Square pa
   await answerOffer(c,"yes",options);
   await answerOffer(c,"yes",options);
   assert.equal(spy.mock.callCount(),2);
+  assert.equal(spy.mock.calls[0].arguments[1].redirect,"manual");
   const [url,init]=spy.mock.calls[1].arguments;
   assert.equal(new URL(url).hostname,"api.twilio.com");
   const link=new URL(init.body.get("Body").match(/https:\/\/\S+/)[0]);

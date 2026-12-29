@@ -102,7 +102,7 @@ async function sendCheckoutLink(conversation, offer, options) {
       // before texting. Shipping-only variations may have different IDs.
       const token = new URLSearchParams(new URL(url).hash.slice(1)).get("cart");
       const preview = await fetch("https://iversoncookies.com/api/phone-cart", {
-        method:"POST", redirect:"error", signal:AbortSignal.timeout(4500),
+        method:"POST", redirect:"manual", signal:AbortSignal.timeout(4500),
         headers:{"Content-Type":"application/json"}, body:JSON.stringify({token})
       }).catch(()=>null);
       const cart = preview?.ok && await preview.json().catch(()=>null);
