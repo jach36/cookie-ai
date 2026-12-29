@@ -183,6 +183,10 @@ export function offerPickup(request, conversation, now, options) {
         answer?.status==="SUFFICIENT" && (answer.confirmation?.exactQuantity ?? quantity) >= quantity;
     });
     const question = complete && offerStoreCart(conversation, options, items, now);
+    if (question && conversation.offer?.editable) {
+      conversation.offer.question = "I can text you a link to pay for pickup and reserve your cookies. Want me to send it?";
+      return conversation.offer.question;
+    }
     if (question) return question;
   }
   if (business.minutesUntilClosing <= 180) return "";

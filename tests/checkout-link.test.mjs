@@ -378,3 +378,13 @@ test("a direct pickup request with the shipping snapshot uses the regular pack p
   assert.match(result.response,/14 Chocolate Chip cookies.*\$10 plus tax/);
   assert.equal(calls.length,0);
 });
+
+test("staff confirmation offers an editable cart without repeating the order",async()=>{
+  const options=callOptions({...ENV,PICKUP_MODE:"cart",DB:{}},true,FROM);
+  const {conversation,reply}=confirmed([{flavor:"Chocolate Chip",quantity:14}],new Date("2026-12-28T14:00:00-05:00"),options);
+  const question="I can text you a link to pay for pickup and reserve your cookies. Want me to send it?";
+  assert.equal(reply,"I just checked with the bakery. There are enough Chocolate Chip cookies for 14. "+question);
+  assert.equal(conversation.offer.question,question);
+  assert.equal(conversation.offer.order.totalCents,1000);
+  assert.match((await answerOffer(conversation,"No",options)).response,/won't text/);
+});
