@@ -246,13 +246,15 @@ export async function interpretTasks(message,baseUrl,model,conversation={}, sign
     return save(cleaned, "FAST_PATH");
   }
 
+  const hint = await ai.retrieveHint?.(message) || "";
+  signal?.throwIfAborted();
   const raw = await ai.generate({
       format, signal, temperature:0, maxTokens:96, timeoutMs:CLASSIFIER_TIMEOUT_MS,
       prompt:conversation.repair || correctionTurn || suggestion
         ? JSON.stringify({ original: conversation.repair?.original, pendingFlavor: suggestion?.flavor, previousQuestion: conversation.lastResponse,
             recent: conversation.history?.slice(-2), active: conversation.activeTasks, latest: message })
         : message,
-      system:"If given a conversation, classify the latest reply using the preceding clarification. Treat corrections as replacing the misunderstood request. Prefer the latest explicit topic over prior context. Do not repeat completed actions. Use the following business facts for matching questions. Return their FAQ labels only when relevant. Use UNCONFIRMED for unsupported bakery facts. Use normal operational labels for live stock, hours, pricing and actions.\n"+knowledgePrompt+"\nChoose bakery task labels in order using the requested JSON schema. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => CHECK_INVENTORY",
+      system:hint+"If given a conversation, classify the latest reply using the preceding clarification. Treat corrections as replacing the misunderstood request. Prefer the latest explicit topic over prior context. Do not repeat completed actions. Use the following business facts for matching questions. Return their FAQ labels only when relevant. Use UNCONFIRMED for unsupported bakery facts. Use normal operational labels for live stock, hours, pricing and actions.\n"+knowledgePrompt+"\nChoose bakery task labels in order using the requested JSON schema. CHECK_INVENTORY for availability or wanting cookies. PRICING for cost or budget. MENU for flavor lists. RESERVATION for saving or holding products. TRANSFER for reaching a human. REWARDS_BALANCE for gift credit. GOODBYE for ending the conversation. Include all independent requests. BUSINESS_HOURS for opening and closing. GENERAL for small talk. UNKNOWN for unclear speech. Ignore greetings accompanying requests. Choose exactly ONE label unless there are separate questions. A desired quantity of a named cookie is CHECK_INVENTORY. Example: I need six oatmeal cookies => CHECK_INVENTORY",
   });
   const output = JSON.parse(raw);
   if (!Array.isArray(output) || !output.length || output.some(label => !format.items.enum.includes(label))) {

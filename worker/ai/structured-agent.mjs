@@ -1,3 +1,4 @@
+import { retrieveHint } from "../training/rag.mjs";
 import { createProvider } from "./providers/provider.mjs";
 import {
   answerOffer, offerCheckoutLink, offerWebsiteLink, offerStoreCart,
@@ -246,6 +247,7 @@ export async function runStructuredAgent(
 ) {
   const start = performance.now();
   const ai = createProvider(env, {model, baseUrl});
+  ai.retrieveHint = text => retrieveHint(db,env,text);
 
   // Every response leaves through here: never repeat the previous
   // Cookie turn verbatim, and keep history/lastResponse in sync.

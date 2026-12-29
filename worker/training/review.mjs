@@ -1,10 +1,13 @@
+import { indexCall } from "./rag.mjs";
+import { knowledgeLabels } from "../ai/knowledge.mjs";
 import { createProvider } from "../ai/providers/provider.mjs";
 import { intents } from "../ai/intent/schema.mjs";
 
+const labels = [...intents,...knowledgeLabels];
 const tags = ["misunderstood","wrong_answer","missing_knowledge","robotic","gave_up","bad_transfer","other"];
 const fields = {
   verdict:{type:"string",enum:["good","bad","uncertain","skip"]},
-  intent:{type:"string",enum:intents},
+  intent:{type:"string",enum:labels},
   turn:{type:"integer",minimum:0},
   confidence:{type:"number",minimum:0,maximum:1},
   tag:{type:"string",enum:["none",...tags]}
@@ -45,7 +48,7 @@ async function classify(record,env) {
   const r=reviews?.[0];
   if (!Array.isArray(reviews) || reviews.length!==1 || !r ||
       !Number.isInteger(r.turn) || turns[r.turn]?.role!=="caller" ||
-      !fields.verdict.enum.includes(r.verdict) || !intents.includes(r.intent) ||
+      !fields.verdict.enum.includes(r.verdict) || !labels.includes(r.intent) ||
       !fields.tag.enum.includes(r.tag) || !Number.isFinite(r.confidence) ||
       r.confidence<0 || r.confidence>1 || (r.verdict==="bad")!==(r.tag!=="none")) {
     return {stage:"review",reason:"invalid classification"};
@@ -65,6 +68,7 @@ async function classify(record,env) {
 // Store only bounded classification fields. Staff labels always take precedence.
 export async function reviewCall(db,record,env) {
   const result=await classify(record,env).catch(()=>({stage:"review",reason:"AI unavailable"}));
+  if (result.stage==="training") result.retrieval=await indexCall(db,record,result,env);
   try {
     await db.prepare("UPDATE conversations SET flags_json=json_set(flags_json,'$.aiReview',json(?)) WHERE id=? AND label IS NULL")
       .bind(JSON.stringify(result),record.id).run();
@@ -84,7 +88,7 @@ export async function trainingExamples(db) {
   return results.flatMap(row=>{
     const {turn,intent}=JSON.parse(row.flags_json).aiReview;
     const item=JSON.parse(row.transcript_json)[turn];
-    if(item?.role!=="caller" || !intents.includes(intent) || redact(item.text)!==item.text) return [];
+    if(item?.role!=="caller" || !labels.includes(intent) || redact(item.text)!==item.text) return [];
     return [{input:item.text,intent}];
   });
 }

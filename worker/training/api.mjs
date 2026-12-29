@@ -40,7 +40,7 @@ async function reviewPage(request, env, db) {
       ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
       ${r.flags.aiReview ? `<p>AI review &middot; <strong>${escapeHtml(r.flags.aiReview.stage)}</strong>
         ${escapeHtml([r.flags.aiReview.intent, r.flags.aiReview.tag !== "none" && r.flags.aiReview.tag,
-          r.flags.aiReview.reason, r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
+          r.flags.aiReview.reason, r.flags.aiReview.retrieval, r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
         ${r.label ? "(staff decision overrides AI)" : ""}</p>` : ""}
       <pre>${escapeHtml(r.transcript.map((t,i) =>
         (i === r.flags.aiReview?.turn ? ">> " : "") +

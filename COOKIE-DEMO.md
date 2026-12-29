@@ -109,3 +109,13 @@ Open /training as staff. The selected caller turn is marked >>. The model's conf
 - Skipped covers empty calls and exchanges without a useful task. Staff decisions take priority over automatic routing.
 
 The reviewer sends transcript text to the configured provider with common phone numbers, URLs and emails masked. This is best-effort redaction. Names and other personal information may remain. The original transcript and regression export remain sensitive. Review and sanitize data before external use. No audio, caller metadata or call ID is sent to the reviewer. The existing 90-day cleanup applies. A stopped Worker can leave a saved call without an AI review. There is no automatic retry, model fine-tuning or live prompt update.
+
+## Automatic intent retrieval
+
+Apply D1 migration 0006_intent_examples.sql after 0005 before deploying this branch. The same Workers AI binding used by Cookie supplies embeddings with @cf/baai/bge-small-en-v1.5. No Vectorize instance or separate manual approval step is required. POST_CALL_REVIEW=false stops both automatic review and retrieval. This setting does not disable transcript capture.
+
+Each new completed voice review can index one eligible high-confidence request. The index stores a normalized vector, label, conversation key, model and time. It excludes actions such as transfers and reservations. The source conversation remains in D1 under its existing retention rules. Deleting it cascades to the example. The training page shows the indexing outcome. No historical calls are backfilled.
+
+When a turn needs the AI classifier, Cookie searches up to 200 recent eligible examples using cosine similarity. Only the best matching intent label is supplied to the classifier. Other callers' words and past answers are never placed in the prompt. Scores below 0.82, competing labels within 0.04, lookup errors and timeouts fall back to normal classification. These are initial thresholds, not accuracy guarantees. Fast-path, handbook and context matches avoid the lookup. Marking a call bad excludes its example on the next lookup.
+
+Embedding requests add AI usage for eligible calls and ambiguous turns. Enable for customer traffic only after addressing disclosure and consent. The protections for sensitive text are best effort. Treat vectors and original transcripts as private.

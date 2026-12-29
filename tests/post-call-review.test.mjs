@@ -1,3 +1,5 @@
+import { retrieveHint } from "../worker/training/rag.mjs";
+import { interpretTasks } from "../worker/ai/intent/tasks.mjs";
 import { finishGatherCall } from "../worker/voice/gather.mjs";
 import { handleTraining } from "../worker/training/api.mjs";
 import test from "node:test";
@@ -12,6 +14,7 @@ function setup() {
   const sql = new DatabaseSync(":memory:");
   sql.exec(readFileSync("drizzle/0005_call_training_loop.sql","utf8"));
   sql.exec(readFileSync("drizzle/0000_shiny_dormammu.sql","utf8"));
+  sql.exec(readFileSync("drizzle/0006_intent_examples.sql","utf8"));
   const db = {prepare:q=>({all:()=>({results:sql.prepare(q).all()}),bind:(...args)=>({
     run:()=>({meta:sql.prepare(q).run(...args)}),
     first:()=>sql.prepare(q).get(...args),
@@ -21,6 +24,7 @@ function setup() {
   const ctx={waitUntil:p=>jobs.push(p)};
   const result={verdict:"good",turn:0,intent:"BUSINESS_HOURS",confidence:0.97,tag:"none"};
   const env={AI:{run:async (_,input)=>{
+    if(input.text) return {data:[Array.from({length:384},(_,i)=>i===0?1:0)]};
     prompts.push(input.messages[1].content);
     return {response:{labels:[result]}};
   }}};
@@ -106,4 +110,38 @@ test("a slow review does not delay call cleanup or overwrite a concurrent correc
   await Promise.all(jobs);
   assert.deepEqual(await trainingExamples(db),[]);
   assert.equal((await exportTestCases(db))[0].expected,"Check holiday hours.");
+});
+
+test("post-call indexing influences only fallback classification and staff rejection removes the hint",async()=>{
+  const {db,env,call,run}=setup();
+  const message="When do y'all call it a night?";
+  assert.equal(await retrieveHint(db,env,message),"");
+  await run();
+  assert.equal((await getConversation(db,call.id)).flags.aiReview.retrieval,"indexed");
+  const hint=await retrieveHint(db,env,message);
+  assert.match(hint,/BUSINESS_HOURS/);
+  assert.doesNotMatch(hint,/When are you closing|At eight/);
+  let count=0, system;
+  const ai={name:"cloudflare",retrieveHint:async text=>{count++;return retrieveHint(db,env,text)},
+    generate:async input=>{system=input.system;return '["BUSINESS_HOURS"]'}};
+  await interpretTasks("What time do you close?",null,null,{},null,ai);
+  assert.equal(count,0);
+  await interpretTasks(message,null,null,{},null,ai);
+  assert.equal(count,1);
+  assert.ok(system.startsWith(hint));
+  await labelConversation(db,call.id,{label:"bad"});
+  assert.equal(await retrieveHint(db,env,message),"");
+});
+
+test("unrelated vectors, conflicting matches and embedding outages leave the classifier alone",async()=>{
+  const {db,env,run,result,call}=setup();
+  await run();
+  const query="Do you deliver gift boxes?";
+  const other={AI:{run:async()=>({data:[Array.from({length:384},(_,i)=>i===2?1:0)]})}};
+  assert.equal(await retrieveHint(db,other,query),"");
+  assert.equal(await retrieveHint(db,{AI:{run:async()=>{throw Error()}}},query),"");
+  call.id="CA2";
+  result.intent="FAQ_shipping";
+  await run();
+  assert.equal(await retrieveHint(db,env,query),"");
 });
