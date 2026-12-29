@@ -253,6 +253,7 @@ test("need channel / need quantity ask once, then confirm", async t => {
 });
 
 test("SMS: order text, then yes texts the checkout link", async t => {
+  t.mock.timers.enable({apis:["Date"],now:new Date("2026-12-28T14:00:00-05:00")});
   clearSmsConversations();
   const calls = mockFetch(t);
   const send = async (body) => {

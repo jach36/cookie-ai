@@ -94,3 +94,18 @@ and prompt payment. Confirm the pickup time with the shop for holidays.
 Deploy the iverson-cookies website with its /api/phone-cart endpoint first, then deploy this Worker with the existing D1 binding and verified Twilio SMS configuration. Set the Worker runtime variable `PICKUP_MODE=cart` to enable the feature. Leave the previous mode in place until both deployments are ready. Switch back to `website` to stop offering new editable carts.
 
 After consent, Cookie stores the order in D1 for 24 hours and checks that the website can open it before requesting an SMS. The private link contains an opaque token. A failed preview offers a normal pickup menu link instead. Sending a link does not reserve inventory. The website handles payment and pickup scheduling. A changed order is checked against the website menu without a new staff count.
+
+## Automatic post-call review
+
+After a real voice transcript is saved, Cookie schedules one background classification with the configured AI provider. The existing conversations table (migration 0005) stores the result under flags_json.aiReview. No new migration is required. Set POST_CALL_REVIEW=false to disable this extra inference. With an AI binding or AI_PROVIDER configured, review defaults to enabled. For local Ollama without an explicit provider, set POST_CALL_REVIEW=true. This adds provider usage after calls.
+
+ConversationRelay runs review on session cleanup. Gather runs it on completed flows. To include early Gather hangups, configure Twilio's call status callback to POST to the existing signed voice webhook URL with ?completed=1 appended. That handler uses the last available Gather step, which expires after 90 seconds. No caller speech, simulated relay sessions and SMS do not trigger inference.
+
+Open /training as staff. The selected caller turn is marked >>. The model's confidence is an estimate, not a measured accuracy rate.
+
+- Intent examples contain one high-confidence standalone request and intent per eligible call. /api/conversations/examples returns up to 500 recent examples for offline training.
+- Regression cases contain clear failures. /api/conversations/export includes them alongside staff-labeled bad calls. Staff can supply the expected response. Missing expected responses are not ground truth.
+- Needs review includes ambiguous, incomplete, sensitive, contradictory or failed classifications. A confidence below 0.90 requires review.
+- Skipped covers empty calls and exchanges without a useful task. Staff decisions take priority over automatic routing.
+
+The reviewer sends transcript text to the configured provider with common phone numbers, URLs and emails masked. This is best-effort redaction. Names and other personal information may remain. The original transcript and regression export remain sensitive. Review and sanitize data before external use. No audio, caller metadata or call ID is sent to the reviewer. The existing 90-day cleanup applies. A stopped Worker can leave a saved call without an AI review. There is no automatic retry, model fine-tuning or live prompt update.

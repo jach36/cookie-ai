@@ -92,7 +92,7 @@ export async function cleanupVoiceSession(
       startedAt: session.capture.startedAt,
       transcript: session.capture.transcript,
       flags: session.capture.flags,
-    }, ctx);
+    }, ctx, session.env);
   }
 
   cancelActiveTurn(session);
