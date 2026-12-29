@@ -46,15 +46,19 @@ export function decodePlan(raw) {
   return {intents:tasks.length?validatedIntent.parse({intents:tasks}).intents:[],knowledge,controls,source:"LLM_FIRST"};
 }
 
+export async function planMessage(message,conversation,ai,signal) {
+    const raw=await ai.generate({system,prompt:JSON.stringify({...memoryContext(conversation),
+      draft:conversation.draft ?? [],latest:message}),format,temperature:0,maxTokens:640,timeoutMs:8000,signal});
+    return decodePlan(raw);
+}
+
 // Experimental, read-only runner. Never forward a production database, call ID
 // or live texting/payment options. Only validated tasks reach the shared tools.
 export async function runLlmFirstAgent(message,{conversation=createConversation(),now=new Date(),env,signal,ai=createProvider(env)}={}) {
   const prior=conversation.activeTasks ?? [];
   let detected;
   try {
-    const raw=await ai.generate({system,prompt:JSON.stringify({...memoryContext(conversation),
-      draft:conversation.draft ?? [],latest:message}),format,temperature:0,maxTokens:640,timeoutMs:8000,signal});
-    detected=decodePlan(raw);
+    detected=await planMessage(message,conversation,ai,signal);
   } catch(error) {
     if(signal?.aborted) throw error;
     detected={intents:[{intent:"UNKNOWN"}],knowledge:[],controls:[],source:"UNAVAILABLE"};

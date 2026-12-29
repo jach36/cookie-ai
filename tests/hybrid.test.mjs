@@ -29,13 +29,13 @@ test("fresh set has 100 dialogues, no duplicate or prior turns",()=>{
 });
 
 test("fast inventory seeds an isolated draft for model edits and recap",async()=>{
-  const {ask,inputs,conversation}=harness([[action("CHECK_INVENTORY",{flavor:"Snickerdoodles",quantity:14})],[action("RECAP")]]);
+  const {ask,inputs,conversation}=harness([[action("CHECK_INVENTORY",{flavor:"Snickerdoodles",quantity:14})]]);
   assert.equal((await ask("Do you have 7 sugar cookies?")).path,"structured");
   assert.equal(inputs.length,0);
   assert.equal((await ask("Double that please")).path,"reference");
   assert.equal(conversation.draft[0].quantity,14);
   assert.match((await ask("Read that back")).response,/14 Snickerdoodles/);
-  assert.equal(inputs.length,2);
+  assert.equal(inputs.length,1);
   assert.doesNotMatch(JSON.stringify(inputs),/secret/);
   assert.equal(chooseRoute("What time do you close?",conversation),"structured");
 });
@@ -56,3 +56,36 @@ test("aborted turn cannot commit the trial state",async()=>{
   assert.deepEqual(conversation,before);
 });
 
+test("all frozen recap prompts read only the saved draft without inference",async()=>{
+  const lines=readFileSync(new URL("../benchmarks/hybrid/unseen.txt",import.meta.url),"utf8").trim().split(/\r?\n/).filter(l=>l.includes("|RECAP|"));
+  assert.equal(lines.length,10);
+  for(const line of lines){
+    const {ask,conversation,inputs}=harness([]);
+    const [,opening,,question]=line.split("|");
+    // Replay the saved opening state, never use the expected labels as input.
+    const row=readFileSync(new URL("../benchmarks/hybrid/results.jsonl",import.meta.url),"utf8").trim().split("\n").map(JSON.parse).find(r=>r.engine==="hybrid" && r.turns[0].message===opening);
+    conversation.draft=row.turns[0].draft;
+    assert.ok(conversation.draft.length);
+    const result=await ask(question);
+    assert.equal(result.path,"recap",question);
+    for(const item of conversation.draft) assert.ok(result.response.includes(item.quantity+" "+item.flavor));
+    assert.equal(inputs.length,0);
+  }
+});
+
+test("a readback preserves checkout consent and never claims a reservation",async()=>{
+  const {ask,conversation}=harness([]);
+  conversation.offer={kind:"checkout",order:{summary:"7 Chocolate Chip"},expires:Date.now()+50000};
+  const offer=structuredClone(conversation.offer);
+  const result=await ask("What's in my cart?");
+  assert.match(result.response,/7 Chocolate Chip/);
+  assert.deepEqual(conversation.offer,offer);
+  assert.deepEqual(result.executed.results,[]);
+});
+
+test("reset removes the previous caller request",async()=>{
+  const {ask}=harness([]);
+  await ask("Do you have 7 sugar cookies?");
+  await ask("Start over");
+  assert.doesNotMatch((await ask("Read that back")).response,/Snickerdoodles/);
+});

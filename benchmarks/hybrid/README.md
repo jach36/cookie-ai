@@ -15,3 +15,11 @@ Each case starts with fresh memory at 2 PM Eastern on Dec 22, 2026. Five concurr
 These synthetic cases were authored for the experiment, checked for normalized duplicates against the earlier dialogues and frozen before implementation. The implementer knew the categories. This is a single run, not an independent blind evaluation or a production estimate. No live D1, staff actions, phone audio, SMS or payments. Latency includes local REST network time and excludes speech processing.
 
 Run `node scripts/score-hybrid.mjs` to rescore the saved data. Add `--misses` for individual errors. To repeat with billable inference, set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and run `node scripts/compare-agents.mjs fresh.jsonl --hybrid`. The runner resumes existing files. Use a fresh filename per run.
+
+## ConversationRelay opt-in
+
+The table above describes the original offline run. The subsequent Relay integration reuses the structured executor for live actions and reads back saved requests directly. Its full benchmark has not been rerun.
+
+Set RELAY_AGENT=hybrid in the Worker runtime or local .dev.vars with the existing VOICE_ENGINE=conversationrelay. Leave RELAY_AGENT unset or set it to structured to revert. Start a new call after applying the setting. The turn log includes route. Gather and SMS keep their existing agents.
+
+For a smoke test, request two flavors, change the second count, ask for hours, then ask Cookie to read the order back. Confirm the corrected quantities and check that the readback creates no staff request or checkout. A readback describes the request only.

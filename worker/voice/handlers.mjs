@@ -2,6 +2,7 @@ import { callOptions } from "./pickup-link.mjs";
 import { rememberSpoken, trimHistory } from "../ai/conversation/memory.mjs";
 import { CALL_GREETING, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
 import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn, captureTurn, captureFlag } from "./session.mjs";
+import { runHybridAgent } from "../ai/hybrid.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { waitForInventoryResponse } from "./inventory-listener.mjs";
 import { cancelRequest } from "../inventory/requests/repository.mjs";
@@ -229,8 +230,8 @@ async function handlePrompt(event, session, socket, db) {
     session.conversation.history.push({customer:message,assistant:null,timestamp:Date.now()});
     trimHistory(session.conversation);
 
-    // Run Cookie's structured AI agent
-    const result = await runStructuredAgent(
+    const runAgent = session.env?.RELAY_AGENT === "hybrid" ? runHybridAgent : runStructuredAgent;
+    const result = await runAgent(
         message,
         {
             conversation,
@@ -368,7 +369,8 @@ async function handlePrompt(event, session, socket, db) {
     }
     // Session-level guard: transfer copy and other spoken rewrites
     // must not repeat the previous Cookie turn either.
-    spoken = guardRepeatedResponse(session.lastSpokenResponse, spoken, {
+    // An explicit readback should repeat the actual quantities every time.
+    if (result.responseSource !== "RECAP") spoken = guardRepeatedResponse(session.lastSpokenResponse, spoken, {
       message, orderChannel: session.conversation.orderChannel,
     });
     session.lastSpokenResponse = spoken;
@@ -401,6 +403,7 @@ async function handlePrompt(event, session, socket, db) {
     console.log({
       turnId: currentTurn,
       detection: result.source,
+      route: result.path ?? "structured",
       generation: result.responseSource,
       boundary: result.boundaryState,
       latencyMs: Math.round(
