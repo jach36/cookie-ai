@@ -114,3 +114,11 @@ export const conversations = sqliteTable(
     index("conversations_started_idx").on(table.startedAt),
   ]
 );
+
+export const intentExamples = sqliteTable("intent_examples", {
+  conversationId: text("conversation_id").primaryKey().references(() => conversations.id, { onDelete: "cascade" }),
+  intent: text("intent").notNull(),
+  model: text("model").notNull(),
+  vector: text("vector").notNull(),
+  indexedAt: integer("indexed_at").notNull(),
+}, table => [index("intent_examples_recent").on(table.model, table.indexedAt)]);

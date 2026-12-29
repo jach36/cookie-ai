@@ -58,6 +58,15 @@ export async function route(req,env,ctx){
     }
     console.warn("Demo mode: accepted an unsigned Gather request");
   }
+  // Optional signed status callback for callers who disconnect during Gather.
+  if (u.searchParams.get("completed") === "1") {
+    if (unsignedDemo || browserCall || !data.get("CallSid")) return reject();
+    if (data.get("CallStatus") === "completed" && env.VOICE_ENGINE?.trim().toLowerCase() === "gather") {
+      const { finishGatherCall } = await import("./voice/gather.mjs");
+      await finishGatherCall(db, data.get("CallSid"), ctx, env);
+    }
+    return new Response(null,{status:204});
+  }
   if (browserCall) return (await import("./browser-voice.mjs")).browserVoice(req, env, data);
   if (!key) {
     await clean();

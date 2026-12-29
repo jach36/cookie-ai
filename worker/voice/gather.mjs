@@ -63,7 +63,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
       id: callId, channel: "voice", caller: state.capture.caller,
       startedAt: state.capture.startedAt,
       transcript: state.capture.transcript, flags: state.capture.flags,
-    }, ctx);
+    }, ctx, options?.env?.ALLOW_UNSIGNED_TRIAL_CALLS === "true" ? {} : options?.env);
   };
 
   async function next(text, pause = 0) {
@@ -168,4 +168,17 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
   state.polls = 0;
   ctx.waitUntil(turn.then(result => save(state.job, "gather-result", result)));
   return next("One moment, please.", 3);
+}
+
+// A caller may hang up before the next speech webhook. Use the last saved
+// step, without consuming it or running another customer-facing turn.
+export async function finishGatherCall(db, callId, ctx, env) {
+  const row = await db.prepare(
+    "SELECT payload FROM checks WHERE result='gather' AND expires>? AND json_extract(payload,'$.callId')=? ORDER BY expires DESC LIMIT 1"
+  ).bind(Date.now(),callId).first();
+  if (!row) return;
+  const {capture} = JSON.parse(row.payload);
+  if (!capture) return;
+  await captureConversation(db, {...capture, id:callId, channel:"voice",
+    flags:{...capture.flags,callerHungUp:true}},ctx,env);
 }

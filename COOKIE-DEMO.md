@@ -94,3 +94,28 @@ and prompt payment. Confirm the pickup time with the shop for holidays.
 Deploy the iverson-cookies website with its /api/phone-cart endpoint first, then deploy this Worker with the existing D1 binding and verified Twilio SMS configuration. Set the Worker runtime variable `PICKUP_MODE=cart` to enable the feature. Leave the previous mode in place until both deployments are ready. Switch back to `website` to stop offering new editable carts.
 
 After consent, Cookie stores the order in D1 for 24 hours and checks that the website can open it before requesting an SMS. The private link contains an opaque token. A failed preview offers a normal pickup menu link instead. Sending a link does not reserve inventory. The website handles payment and pickup scheduling. A changed order is checked against the website menu without a new staff count.
+
+## Automatic post-call review
+
+After a real voice transcript is saved, Cookie schedules one background classification with the configured AI provider. The existing conversations table (migration 0005) stores the result under flags_json.aiReview. No new migration is required. Set POST_CALL_REVIEW=false to disable this extra inference. With an AI binding or AI_PROVIDER configured, review defaults to enabled. For local Ollama without an explicit provider, set POST_CALL_REVIEW=true. This adds provider usage after calls.
+
+ConversationRelay runs review on session cleanup. Gather runs it on completed flows. To include early Gather hangups, configure Twilio's call status callback to POST to the existing signed voice webhook URL with ?completed=1 appended. That handler uses the last available Gather step, which expires after 90 seconds. No caller speech, simulated relay sessions and SMS do not trigger inference.
+
+Open /training as staff. The selected caller turn is marked >>. The model's confidence is an estimate, not a measured accuracy rate.
+
+- Intent examples contain one high-confidence standalone request and intent per eligible call. /api/conversations/examples returns up to 500 recent examples for offline training.
+- Regression cases contain clear failures. /api/conversations/export includes them alongside staff-labeled bad calls. Staff can supply the expected response. Missing expected responses are not ground truth.
+- Needs review includes ambiguous, incomplete, sensitive, contradictory or failed classifications. A confidence below 0.90 requires review.
+- Skipped covers empty calls and exchanges without a useful task. Staff decisions take priority over automatic routing.
+
+The reviewer sends transcript text to the configured provider with common phone numbers, URLs and emails masked. This is best-effort redaction. Names and other personal information may remain. The original transcript and regression export remain sensitive. Review and sanitize data before external use. No audio, caller metadata or call ID is sent to the reviewer. The existing 90-day cleanup applies. A stopped Worker can leave a saved call without an AI review. There is no automatic retry, model fine-tuning or live prompt update.
+
+## Automatic intent retrieval
+
+Apply D1 migration 0006_intent_examples.sql after 0005 before deploying this branch. The same Workers AI binding used by Cookie supplies embeddings with @cf/baai/bge-small-en-v1.5. No Vectorize instance or separate manual approval step is required. POST_CALL_REVIEW=false stops both automatic review and retrieval. This setting does not disable transcript capture.
+
+Each new completed voice review can index one eligible high-confidence request. The index stores a normalized vector, label, conversation key, model and time. It excludes actions such as transfers and reservations. The source conversation remains in D1 under its existing retention rules. Deleting it cascades to the example. The training page shows the indexing outcome. No historical calls are backfilled.
+
+When a turn needs the AI classifier, Cookie searches up to 200 recent eligible examples using cosine similarity. Only the best matching intent label is supplied to the classifier. Other callers' words and past answers are never placed in the prompt. Scores below 0.82, competing labels within 0.04, lookup errors and timeouts fall back to normal classification. These are initial thresholds, not accuracy guarantees. Fast-path, handbook and context matches avoid the lookup. Marking a call bad excludes its example on the next lookup.
+
+Embedding requests add AI usage for eligible calls and ambiguous turns. Enable for customer traffic only after addressing disclosure and consent. The protections for sensitive text are best effort. Treat vectors and original transcripts as private.

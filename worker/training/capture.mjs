@@ -1,7 +1,9 @@
+import { reviewCall, stageSQL } from "./review.mjs";
+
 // Call/SMS transcript capture + training-loop classification.
 //
 // Purpose: every real conversation becomes a labeled training example.
-// Deterministic rules only — no model calls, no audio. Capture must
+// Initial labels are deterministic. Voice calls can receive a second AI review. Capture must
 // never break or delay a call: every repository function tolerates a
 // missing table / missing db and swallows its own errors.
 
@@ -142,8 +144,8 @@ function rowToRecord(row, { mask = false } = {}) {
 export async function saveConversation(db, record) {
   if (!db || !record?.id) return false;
   try {
-    await db.prepare(
-      `INSERT OR REPLACE INTO conversations (${COLUMNS}) ` +
+    const saved = await db.prepare(
+      `INSERT ${record.channel === "voice" ? "OR IGNORE" : "OR REPLACE"} INTO conversations (${COLUMNS}) ` +
       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
     ).bind(
       record.id, record.channel, record.caller, record.startedAt,
@@ -153,6 +155,7 @@ export async function saveConversation(db, record) {
       record.failureTag ?? null, record.expectedResponse ?? null,
       record.reviewedAt ?? null
     ).run();
+    if (saved?.meta?.changes === 0) return false;
     await db.prepare("DELETE FROM conversations WHERE started_at < ?")
       .bind(Date.now() - RETENTION_MS).run();
     return true;
@@ -166,13 +169,18 @@ export async function saveConversation(db, record) {
 // is not terminated before the D1 insert lands (websocket close has
 // no response keeping the isolate alive). Returns the save promise
 // (resolves true/false, never rejects) so callers can also await it.
-// Save is INSERT OR REPLACE keyed by conversation id, so duplicate
-// cleanup (close + error) is idempotent.
-export function captureConversation(db, input, ctx = null) {
+// The first voice capture wins, so repeated callbacks cannot replace staff work or start another review.
+export function captureConversation(db, input, ctx = null, env = {}) {
   const record = buildConversationRecord(input);
   const saving = saveConversation(db, record);
-  if (ctx?.waitUntil) ctx.waitUntil(saving);
-  return saving;
+  const enabled = record.channel === "voice" && env?.POST_CALL_REVIEW !== "false" &&
+    (env?.AI?.run || env?.AI_PROVIDER || env?.POST_CALL_REVIEW === "true");
+  const background = enabled ? saving.then(ok => ok && reviewCall(db,record,env)) : saving;
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(background);
+    return saving;
+  }
+  return background.then(() => saving);
 }
 
 export async function listConversations(db, filters = {}) {
@@ -182,6 +190,7 @@ export async function listConversations(db, filters = {}) {
                                ["label", "label"], ["channel", "channel"]]) {
     if (filters[key]) { where.push(`${column} = ?`); args.push(filters[key]); }
   }
+  if (filters.stage) { where.push(`(${stageSQL}) = ?`); args.push(filters.stage); }
   if (filters.unlabeled) where.push("label IS NULL");
   const limit = Math.min(Math.max(Number(filters.limit) || 50, 1), 200);
   try {
@@ -232,17 +241,18 @@ export async function exportTestCases(db) {
   if (!db) return [];
   try {
     const { results } = await db.prepare(
-      `SELECT ${COLUMNS} FROM conversations WHERE label = 'bad' ` +
+      `SELECT ${COLUMNS} FROM conversations WHERE label = 'bad' OR (${stageSQL}) = 'regression' ` +
       "ORDER BY started_at DESC LIMIT 500"
     ).all();
     return (results ?? []).map(row => {
       const record = rowToRecord(row, { mask: true });
-      const lastCaller = [...record.transcript].reverse()
+      const ai = record.flags.aiReview;
+      const lastCaller = record.transcript[ai?.turn]?.text ?? [...record.transcript].reverse()
         .find(t => t.role === "caller")?.text ?? "";
       return {
         id: record.id, channel: record.channel,
         input: lastCaller, expected: record.expectedResponse,
-        tag: record.failureTag, outcome: record.outcome,
+        tag: record.failureTag ?? ai?.tag, outcome: record.outcome,
         sentiment: record.sentiment, topics: record.topics,
         transcript: record.transcript,
       };

@@ -5,6 +5,7 @@
 import {
   listConversations, getConversation, labelConversation, exportTestCases,
 } from "./capture.mjs";
+import { trainingExamples } from "./review.mjs";
 import { isStaff } from "../auth/staff.mjs";
 
 export { isStaff };
@@ -24,6 +25,7 @@ function escapeHtml(value) {
 async function reviewPage(request, env, db) {
   const url = new URL(request.url);
   const filters = {
+    stage: url.searchParams.get("stage") || undefined,
     outcome: url.searchParams.get("outcome") || undefined,
     sentiment: url.searchParams.get("sentiment") || undefined,
     label: url.searchParams.get("label") || undefined,
@@ -36,17 +38,22 @@ async function reviewPage(request, env, db) {
       · ${new Date(r.startedAt).toLocaleString("en-US")}
       · topics: ${escapeHtml(r.topics.join(", "))}
       ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
-      <pre>${escapeHtml(r.transcript.map(t =>
+      ${r.flags.aiReview ? `<p>AI review &middot; <strong>${escapeHtml(r.flags.aiReview.stage)}</strong>
+        ${escapeHtml([r.flags.aiReview.intent, r.flags.aiReview.tag !== "none" && r.flags.aiReview.tag,
+          r.flags.aiReview.reason, r.flags.aiReview.retrieval, r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
+        ${r.label ? "(staff decision overrides AI)" : ""}</p>` : ""}
+      <pre>${escapeHtml(r.transcript.map((t,i) =>
+        (i === r.flags.aiReview?.turn ? ">> " : "") +
         (t.role === "caller" ? "Caller: " : "Cookie: ") + t.text).join("\n"))}</pre>
       <form data-id="${escapeHtml(r.id)}">
-        <select name="label"><option value="bad">bad</option><option value="good">good</option></select>
-        <select name="failureTag">
+        <select name="label"><option value="bad">bad</option><option value="good" ${r.label==="good" ? "selected" : ""}>good</option></select>
+        <select name="failureTag" data-initial="${escapeHtml(r.failureTag || (r.flags.aiReview?.tag !== "none" && r.flags.aiReview?.tag) || "")}">
           <option value="">tag…</option><option>misunderstood</option>
           <option>wrong_answer</option><option>missing_knowledge</option>
           <option>robotic</option><option>gave_up</option>
           <option>bad_transfer</option><option>other</option>
         </select>
-        <input name="expectedResponse" placeholder="Cookie should have said…" size="50">
+        <input name="expectedResponse" value="${escapeHtml(r.expectedResponse)}" placeholder="Cookie should have said…" size="50">
         <button>Save label</button>
       </form>
     </article>`).join("\n");
@@ -58,6 +65,12 @@ article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px
 pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
 a{color:#9a5b14}</style></head><body>
 <h1>Cookie training review</h1>
+<p>AI queues &middot; <a href="/training?stage=training">Intent examples</a> &middot;
+<a href="/training?stage=regression">Regression cases</a> &middot;
+<a href="/training?stage=review">Needs review</a> &middot;
+<a href="/training?stage=skip">Skipped</a> &middot;
+<a href="/training?stage=staff">Staff decisions</a> &middot;
+<a href="/api/conversations/examples">Export intent examples (JSON)</a></p>
 <p>Filter: <a href="/training">all</a> ·
 <a href="/training?outcome=unanswered">unanswered</a> ·
 <a href="/training?outcome=transfer_no_answer">transfer no-answer</a> ·
@@ -67,10 +80,11 @@ a{color:#9a5b14}</style></head><body>
 ${cards || "<p>No conversations match.</p>"}
 <script>
 document.querySelectorAll("form[data-id]").forEach(f => {
+  f.elements.failureTag.value = f.elements.failureTag.dataset.initial;
   f.addEventListener("submit", async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
-    if (!data.failureTag) delete data.failureTag;
+    if (data.label === "good" || !data.failureTag) delete data.failureTag;
     const r = await fetch("/api/conversations/" + f.dataset.id + "/label", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(data)});
@@ -95,6 +109,7 @@ export async function handleTraining(request, env, db) {
   }
   if (path === "/api/conversations" && request.method === "GET") {
     return json(await listConversations(db, {
+      stage: url.searchParams.get("stage") || undefined,
       outcome: url.searchParams.get("outcome") || undefined,
       sentiment: url.searchParams.get("sentiment") || undefined,
       label: url.searchParams.get("label") || undefined,
@@ -102,6 +117,9 @@ export async function handleTraining(request, env, db) {
       unlabeled: url.searchParams.get("unlabeled") === "1",
       limit: url.searchParams.get("limit"),
     }));
+  }
+  if (path === "/api/conversations/examples" && request.method === "GET") {
+    return json(await trainingExamples(db));
   }
   if (path === "/api/conversations/export" && request.method === "GET") {
     return json(await exportTestCases(db));

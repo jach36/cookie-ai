@@ -20,7 +20,7 @@ function fakeDb() {
         args: [],
         bind(...args) { this.args = args; return this; },
         async run() {
-          if (sql.startsWith("INSERT OR REPLACE INTO conversations")) {
+          if (/^INSERT OR (?:IGNORE|REPLACE) INTO conversations/.test(sql)) {
             const [id, channel, caller, started_at, ended_at, turn_count,
               transcript_json, outcome, sentiment, topics_json, flags_json,
               label, failure_tag, expected_response, reviewed_at] = this.args;

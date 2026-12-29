@@ -43,6 +43,13 @@
       "when": 1798486040700,
       "tag": "0005_call_training_loop",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798545919646,
+      "tag": "0006_intent_examples",
+      "breakpoints": true
     }
   ]
 }
