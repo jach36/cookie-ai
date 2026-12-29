@@ -295,3 +295,23 @@ test("gather rewrites old connecting copy when transfer is unavailable", async (
   assert.match(twiml, /can't transfer this call right now/);
   assert.doesNotMatch(twiml, /connecting you now/);
 });
+
+test("overlapping speech keeps the interrupted caller turn without an undelivered reply",async()=>{
+  const started=Promise.withResolvers();
+  const gate=Promise.withResolvers();
+  const {session,socket}=await relaySession({AI:{run:async()=>{
+    started.resolve();
+    return gate.promise;
+  }}});
+  const say=voicePrompt=>handleVoiceEvent({type:"prompt",last:true,voicePrompt},session,socket,null);
+  const first=say("Could my kid across the country get a box from you?");
+  await started.promise;
+  await say("What time do you close today?");
+  gate.resolve({response:{labels:["FAQ_shipping"]}});
+  await first;
+  const history=session.conversation.history;
+  assert.equal(history.length,2);
+  assert.match(history[0].customer,/across the country/);
+  assert.equal(history[0].assistant,null);
+  assert.equal(history[1].assistant,socket.sent.at(-1).token);
+});

@@ -15,7 +15,8 @@ import { interpretTasks } from "./intent/tasks.mjs";
 import { routeIntents } from "./actions/router.mjs";
 import { executeTools } from "./actions/executor.mjs";
 import {generateConversationResponse, formatMenuAnswer} from "./conversation/response.mjs";
-import {createConversation} from "./conversation/memory.mjs";
+import { wantsToEndCall } from "./intent/signals.mjs";
+import { createConversation, rememberTurn } from "./conversation/memory.mjs";
 import {nextAssist, isAssist} from "./conversation/recovery.mjs";
 import {detectSmallTalk} from "./conversation/small-talk.mjs";
 import {generateReply} from "./conversation/generate-reply.mjs";
@@ -96,7 +97,8 @@ function hoursRangeReply(message, now) {
       const name = weekday[2][0].toUpperCase() + weekday[2].slice(1);
       return weekday[1] ? `${weekday[1]} ${name}` : name;
     })();
-  return hoursRangeAnswer(day, now);
+  const response = hoursRangeAnswer(day, now);
+  return response ? {response,day} : null;
 }
 
 // Specific-order checkout: "12 snickerdoodles for pickup" confirms
@@ -251,19 +253,30 @@ export async function runStructuredAgent(
 
   // Every response leaves through here: never repeat the previous
   // Cookie turn verbatim, and keep history/lastResponse in sync.
+  const priorTasks = conversation.activeTasks ?? [];
   const finish = (result) => {
     const response = guardRepeatedResponse(
       conversation.lastResponse, result.response,
       { message, orderChannel: conversation.orderChannel });
-    conversation.lastResponse = response;
-    conversation.history = [...conversation.history,
-      { customer: message, assistant: response, timestamp: now.getTime() }].slice(-6);
-    conversation.updatedAt = now.getTime();
+    rememberTurn(conversation,message,response,result,now.getTime(),priorTasks);
     const milliseconds = Math.round(performance.now() - start);
     return { ...result, message, response,
       latency: { milliseconds, seconds: milliseconds / 1000 } };
   };
 
+  if (wantsToEndCall(message)) {
+    delete conversation.repair;
+    delete conversation.offer;
+    return finish({response:"Thanks for calling. Goodbye!",source:"CONTEXT",responseSource:"GOODBYE",
+      detected:{intents:[{intent:"GOODBYE"}]},boundaryState:"NORMAL",
+      executed:{results:[{type:"END_CALL",success:true,endCall:true}]}});
+  }
+  if (conversation.completedTasks?.length && !conversation.activeTasks?.length && !conversation.offer &&
+      /^(?:no[.,! ]+)?(?:you(?: already)? answered (?:it|that|my question)|that answers (?:it|my question))[.,! ]*(?:thank you|thanks)?[.! ]*$/i.test(message.trim())) {
+    delete conversation.repair;
+    return finish({response:"You're welcome!",source:"CONTEXT",responseSource:"ACKNOWLEDGMENT",
+      boundaryState:"NORMAL",executed:{results:[]}});
+  }
   const offerAnswer = await answerOffer(conversation, message, callOptions);
   if (offerAnswer?.response) {
     return finish({ response: offerAnswer.response, transfer: offerAnswer.transfer,
@@ -272,7 +285,7 @@ export async function runStructuredAgent(
   }
   const hoursReply = hoursRangeReply(message, now);
   if (hoursReply) {
-    return finish({ response: hoursReply, source: "CONTEXT",
+    return finish({ response: hoursReply.response, hoursDay: hoursReply.day, source: "CONTEXT",
       responseSource: "HOURS", boundaryState: "NORMAL",
       executed: { results: [] } });
   }

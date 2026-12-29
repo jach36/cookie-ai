@@ -175,7 +175,7 @@ export function validateTaskLabels(labels, message) {
 }
 
 export function wantsToEndCall(message) {
-  const text = message
+  const text = message.replace(/[.!?,]+/g, " ").replace(/\s+/g, " ")
     .toLowerCase()
     .replace(/’/g, "'")
     .replace(/[.!?,]+$/g, "")
