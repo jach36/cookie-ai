@@ -97,7 +97,7 @@ After consent, Cookie stores the order in D1 for 24 hours and checks that the we
 
 ## Automatic post-call review
 
-After a real voice transcript is saved, Cookie schedules one background classification with the configured AI provider. The existing conversations table (migration 0005) stores the result under flags_json.aiReview. No new migration is required. Set POST_CALL_REVIEW=false to disable this extra inference. With an AI binding or AI_PROVIDER configured, review defaults to enabled. For local Ollama without an explicit provider, set POST_CALL_REVIEW=true. This adds provider usage after calls.
+Voice calls are saved for manual review by default. Open /training?stage=review to label calls. Saving a call makes no AI requests unless POST_CALL_REVIEW=true is explicitly configured. Leave it unset to keep existing examples available during calls. Setting it to false also disables retrieval. No migration is required.
 
 ConversationRelay runs review on session cleanup. Gather runs it on completed flows. To include early Gather hangups, configure Twilio's call status callback to POST to the existing signed voice webhook URL with ?completed=1 appended. That handler uses the last available Gather step, which expires after 90 seconds. No caller speech, simulated relay sessions and SMS do not trigger inference.
 

@@ -1,3 +1,4 @@
+import { recoverStock } from "./intent/stock-recovery.mjs";
 import { retrieveHint } from "../training/rag.mjs";
 import { createProvider } from "./providers/provider.mjs";
 import {
@@ -250,13 +251,27 @@ export async function runStructuredAgent(
 ) {
   const start = performance.now();
   const ai = createProvider(env, {model, baseUrl});
-  ai.retrieveHint = text => retrieveHint(db,env,text);
+  ai.retrieveHint = text => conversation.aiQuotaExceeded ? "" : retrieveHint(db,env,text);
+  if(ai.name==="cloudflare"){
+    const generate=ai.generate;
+    ai.generate=async input=>{
+      if(conversation.aiQuotaExceeded) throw Error("Workers AI quota exhausted");
+      try { return await generate(input); }
+      catch(error){
+        if(!signal?.aborted && (error?.code===4006 || /daily free allocation|quota exceeded|\b4006\b/i.test(error?.message ?? ""))){
+          conversation.aiQuotaExceeded=true;
+          console.warn("Workers AI quota exhausted. Using local rules for this call.");
+        }
+        throw error;
+      }
+    };
+  }
 
   // Every response leaves through here: never repeat the previous
   // Cookie turn verbatim, and keep history/lastResponse in sync.
   const priorTasks = conversation.activeTasks ?? [];
   const finish = (result) => {
-    const response = guardRepeatedResponse(
+    const response = result.detected?.stockRecovery ? result.response : guardRepeatedResponse(
       conversation.lastResponse, result.response,
       { message, orderChannel: conversation.orderChannel });
     rememberTurn(conversation,message,response,result,now.getTime(),priorTasks);
@@ -384,14 +399,14 @@ if (offerAnswer?.recheck) {
 
 } else {
   try {
-    detected = await planTurn?.(ai) ?? await interpretTasks(message, baseUrl, model, conversation, signal, ai);
+    detected = recoverStock(message,conversation) ?? await planTurn?.(ai) ?? await interpretTasks(message, baseUrl, model, conversation, signal, ai);
     if (detected.controls?.includes("RECAP") && detected.recapText) {
       return finish({detected, response:detected.recapText, source:detected.source,
         responseSource:"RECAP", boundaryState:"NORMAL", executed:{results:[]}});
     }
   } catch (error) {
     if (signal?.aborted) throw error;
-    detected = { intents: [{ intent: "UNKNOWN" }], source: "UNAVAILABLE" };
+    detected = recoverStock(message,conversation,true) ?? { intents: [{ intent: "UNKNOWN" }], source: "UNAVAILABLE" };
   }
 }
 
@@ -402,6 +417,7 @@ if (!arrival) {
   );
 
   if (businessIntent) {
+    if (businessIntent.intent==="CHECK_INVENTORY") delete conversation.pendingSpeech;
     conversation.focus = businessIntent.intent;
 
     if (conversation.pickup) {
@@ -546,7 +562,13 @@ if (detected.clarification) {
   // Classifier failed/timed out (UNAVAILABLE): skip the repair model call so
   // the caller hears the deterministic fallback right away.
   const classifierFailed = detected.source === "UNAVAILABLE";
-  if (!hasKnowledge && needsRepair && !classifierFailed && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
+  if(classifierFailed){
+    const item=previousStock.at(-1) ?? conversation.draft?.at(-1);
+    response=item?.flavor ? "I heard "+(item.quantity ? item.quantity+" " : "")+item.flavor+". What would you like to change or check?" :
+      item?.quantity ? "Which flavor did you want for the "+item.quantity+" cookies?" :
+      "I missed part of that. Could you say it another way?";
+    responseSource="REPAIR";
+  } else if (!hasKnowledge && needsRepair && !classifierFailed && !smallTalkType && !/^(?:cancel|start over|never ?mind|forget it)[.! ]*$/i.test(message)) {
     response = await repairTurn(message, conversation, { ai, signal, classifierFailed });
     responseSource = "REPAIR";
   } else if (!smallTalkType) {

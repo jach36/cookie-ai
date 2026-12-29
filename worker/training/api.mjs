@@ -65,7 +65,7 @@ article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px
 pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
 a{color:#9a5b14}</style></head><body>
 <h1>Cookie training review</h1>
-<p>AI queues &middot; <a href="/training?stage=training">Intent examples</a> &middot;
+<p>Review queues &middot; <a href="/training?stage=training">Intent examples</a> &middot;
 <a href="/training?stage=regression">Regression cases</a> &middot;
 <a href="/training?stage=review">Needs review</a> &middot;
 <a href="/training?stage=skip">Skipped</a> &middot;

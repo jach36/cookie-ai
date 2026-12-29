@@ -45,6 +45,10 @@ function usable({intents,controls,knowledge},reason,draft) {
 
 // A readback describes the request, never availability or a completed sale.
 function recapText(c) {
+  if(c.pendingSpeech?.length){
+    const parts=c.pendingSpeech.map(i=>i.quantity+" "+(i.flavor || (i.hint ? i.hint+" cookies" : "cookies")));
+    return "I heard "+new Intl.ListFormat("en").format(parts)+". I still need to confirm the flavors.";
+  }
   const summary=c.offer?.order?.summary ?? c.savedOrderSummary;
   if(summary) return "You asked for "+summary+".";
   const items=(c.draft ?? []).map(({flavor,quantity,dollarAmount})=>{
