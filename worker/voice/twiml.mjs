@@ -1,3 +1,5 @@
+import { speechHints } from "../ai/intent/speech.mjs";
+
 function escapeXml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -37,6 +39,7 @@ export function buildConversationRelayTwiml(env) {
   // Set VOICE_TTS_PROVIDER (Google, Amazon, or ElevenLabs) and
   // VOICE_ID in the Worker environment; unset means Twilio's default.
   const attributes = [`url="${escapeXml(relayUrl)}"`];
+  attributes.push(`hints="${escapeXml("Iverson Cookies," + speechHints)}"`);
   const provider = env.VOICE_TTS_PROVIDER?.trim();
   const voice = env.VOICE_ID?.trim();
   if (provider && TTS_PROVIDERS.has(provider)) {

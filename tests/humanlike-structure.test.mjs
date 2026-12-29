@@ -1,3 +1,4 @@
+import { buildConversationRelayTwiml } from "../worker/voice/twiml.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -338,4 +339,60 @@ test("hybrid relay reads corrected quantities twice after an hours detour",async
   }
   assert.equal(plans.length,0);
   assert.equal(session.conversation.history.length,5);
+});
+
+test("Dec 29 Relay call retains both amounts when Workers AI is out of quota",async()=>{
+  let calls=0;
+  const {session,socket}=await relaySession({RELAY_AGENT:"hybrid",AI_PROVIDER:"cloudflare",AI:{
+    async run(){calls++;throw Error("4006: daily free allocation of 10,000 neurons");}
+  }});
+  session.simulationTime=new Date("2026-12-29T08:56:22-05:00");
+  const utterances=["Hey.","I want for 14 sanded noodles.","7","14 snuggie doodles, 7 pecan,","14 snickerdoodles.","14 snickerdoodles."];
+  const replies=[];
+  for(const voicePrompt of utterances){
+    await handleVoiceEvent({type:"prompt",last:true,voicePrompt},session,socket,null);
+    replies.push(socket.sent.at(-1).token);
+  }
+  assert.match(replies[1],/14/);
+  assert.match(replies[2],/14.*7/);
+  assert.match(replies[3],/14/);
+  for(const reply of replies.slice(4)){
+    assert.match(reply,/14 Snickerdoodles/i);
+    assert.match(reply,/7.*pecan/i);
+    assert.doesNotMatch(reply,/reserved|in stock|available/i);
+  }
+  assert.equal(calls,1);
+  assert.equal(session.pendingRequestId??null,null);
+  await handleVoiceEvent({type:"prompt",last:true,voicePrompt:"Chocolate chip with pecan"},session,socket,null);
+  assert.deepEqual(session.conversation.draft.map(t=>[t.quantity,t.flavor]),[[14,"Snickerdoodles"],[7,"Chocolate Chip with Pecan"]]);
+});
+
+test("Relay passes menu hints to speech recognition",()=>{
+  const xml=buildConversationRelayTwiml({PUBLIC_BASE_URL:"https://example.com"});
+  const hints=xml.match(/<ConversationRelay [^>]*hints="([^"]+)"/)[1].split(",");
+  for(const name of ["Iverson Cookies","Snickerdoodles","Chocolate Chip with Pecan","Peanut Butter"]){
+    assert.ok(hints.includes(name));
+  }
+});
+
+test("stock recovery uses menu names without a model and keeps unrelated numbers out",async()=>{
+  let calls=0;
+  const env={AI_PROVIDER:"cloudflare",AI:{async run(){calls++;throw Error("temporary outage");}}};
+  const now=new Date("2026-12-29T14:00:00-05:00");
+  const ask=(message,conversation=createConversation())=>runStructuredAgent(message,{conversation,env,now});
+  const exact=await ask("21 butter crunch.");
+  assert.equal(exact.detected.intents[0].flavor,"Butter Crunch");
+  assert.equal(exact.detected.intents[0].quantity,21);
+  assert.equal(calls,0);
+  const c=createConversation();
+  for(const text of ["15 minutes","7","8 pm","12 Main Street"]){
+    const result=await ask(text,c);
+    assert.equal(c.pendingSpeech,undefined);
+    assert.ok(!result.executed.results.some(r=>r.type==="CHECK_STOCK"));
+  }
+  await ask("I need 9 unknowns",c);
+  assert.equal(c.pendingSpeech[0].quantity,9);
+  await ask("start over",c);
+  assert.equal(c.pendingSpeech,undefined);
+  assert.ok(!c.aiQuotaExceeded);
 });

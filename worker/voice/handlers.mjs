@@ -370,7 +370,7 @@ async function handlePrompt(event, session, socket, db) {
     // Session-level guard: transfer copy and other spoken rewrites
     // must not repeat the previous Cookie turn either.
     // An explicit readback should repeat the actual quantities every time.
-    if (result.responseSource !== "RECAP") spoken = guardRepeatedResponse(session.lastSpokenResponse, spoken, {
+    if (result.responseSource !== "RECAP" && !result.detected?.stockRecovery) spoken = guardRepeatedResponse(session.lastSpokenResponse, spoken, {
       message, orderChannel: session.conversation.orderChannel,
     });
     session.lastSpokenResponse = spoken;
