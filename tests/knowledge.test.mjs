@@ -19,7 +19,7 @@ test("published topics match with punctuation and have sources", () => {
 test("answers store questions alongside operations", async () => {
   const {response} = await ask("Where are you located and what time do you close?");
   assert.match(response, /3813 Branch Avenue/);
-  assert.match(response, /open till 7 tonight/);
+  assert.match(response, /open till 8 tonight/);
   assert.match((await ask("Where are you inside the mall?")).response, /Chipotle/);
   assert.match((await ask("Do you offer party platters?")).response, /platters/);
 });

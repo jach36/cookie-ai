@@ -77,7 +77,7 @@ function orderFlowReply(message, conversation, callOptions) {
 }
 
 // "What are your hours?" gets the full range for the day asked —
-// "We're open 10 AM to 7 PM today." — never just the closing time.
+// "We're open 10 AM to 8 PM today." — never just the closing time.
 // Only sole-topic hours questions take this path; "how late are you
 // open?" and multi-part questions keep their existing answers.
 function hoursRangeReply(message, now) {

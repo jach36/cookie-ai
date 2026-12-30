@@ -118,7 +118,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     if (turn.transfer || turn.directTransfer) {
       const closed = getBusinessStatus(businessNow).isOpen === false;
       turn = { ...turn, text: closed
-        ? "The bakery is closed right now, so I can't connect you to a person. We're open Monday through Saturday, 10 AM to 7 PM, and Sunday, noon to 5 PM."
+        ? "The bakery is closed right now, so I can't connect you to a person. We're open Monday through Saturday, 10 AM to 8 PM, and Sunday, noon to 6 PM."
         : CONNECTING_VARIANTS.reduce(
             (text, variant) => text.replace(variant, "I can't transfer this call right now."),
             turn.text) };

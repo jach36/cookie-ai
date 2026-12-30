@@ -253,7 +253,7 @@ test("cleanup registers waitUntil and awaits save (close-handler loss regression
   session.callSid = "CA-close";
   session.capture = {
     caller: "+13015550123", startedAt: Date.now(),
-    transcript: T("hours?", "We're open 10 AM to 7 PM today."), flags: {},
+    transcript: T("hours?", "We're open 10 AM to 8 PM today."), flags: {},
   };
   const waited = [];
   const ctx = { waitUntil: p => waited.push(p) };

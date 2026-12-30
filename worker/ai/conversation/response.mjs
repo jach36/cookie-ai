@@ -71,7 +71,7 @@ function hourDigit(hour) {
 }
 
 function generateScheduledHoursResponse(data) {
-  // "Tomorrow we're open ten to seven" / "Saturday we're open ten to
+  // "Tomorrow we're open ten to eight" / "Saturday we're open ten to
   // seven." Keep the full date label only for past days, where the
   // weekday alone would be ambiguous.
   const label = data.isPast
@@ -101,7 +101,7 @@ function generateScheduledHoursResponse(data) {
 
 function generateHoursResponse(data) {
   if (data.status === "REGULAR_HOURS") {
-    return "We're open ten to seven Monday through Saturday, and noon to five on Sunday.";
+    return "We're open ten to eight Monday through Saturday, and noon to six on Sunday.";
   }
 
   if (data.status === "WEEKEND") {

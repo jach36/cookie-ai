@@ -16,7 +16,7 @@ function caller(t) {
 test("December 26 call transcript: switch from hours to stock and recover split speech", async t => {
   const ask = caller(t);
   await ask("Hello, how are you doing?");
-  assert.match((await ask("Are you guys open today?")).response,/open till 7 tonight/i);
+  assert.match((await ask("Are you guys open today?")).response,/open till 8 tonight/i);
   const uncertain = await ask("I'd like to check if there are any stickers.");
   assert.match(uncertain.response,/did you mean Snickerdoodles/i);
   assert.deepEqual(uncertain.executed.results,[]);
@@ -39,7 +39,7 @@ test("rejecting a guess and changing topics clears the suggestion",async t=>{
   await ask("Do you have stickers?");
   assert.match((await ask("no")).response,/flavor/i);
   assert.match((await ask("I need oat meal raisin")).response,/how many Oatmeal Raisin/i);
-  assert.match((await ask("What time do you close?")).response,/open till 7 tonight/i);
+  assert.match((await ask("What time do you close?")).response,/open till 8 tonight/i);
   assert.doesNotMatch((await ask("Do you print stickers for bags?")).response,/Snickerdoodles/i);
 });
 

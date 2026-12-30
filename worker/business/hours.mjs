@@ -561,7 +561,7 @@ export function hoursRangeAnswer(requestedDay = "today", now = new Date()) {
   if (!data) return null;
 
   if (data.status === "REGULAR_HOURS") {
-    return "We're open 10 AM to 7 PM Monday through Saturday, and 12 PM to 5 PM on Sunday.";
+    return "We're open 10 AM to 8 PM Monday through Saturday, and 12 PM to 6 PM on Sunday.";
   }
   if (data.status === "WEEKEND") {
     const [saturday, sunday] = data.days;

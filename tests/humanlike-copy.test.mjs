@@ -132,12 +132,12 @@ test("catalog prices read as a sentence with exact prices", () => {
 test("no-answer line uses today's closing time and Cookie's voice", () => {
   assert.equal(
     handoffNoAnswer(new Date("2026-12-28T14:00:00-05:00")),
-    "Sorry, nobody picked up. We're open till seven tonight — " +
+    "Sorry, nobody picked up. We're open till eight tonight — " +
       "try us again in a bit."
   );
   assert.match(
     handoffNoAnswer(new Date("2026-12-27T13:00:00-05:00")),
-    /open till five today/);
+    /open till six tonight/);
   assert.match(
     handoffNoAnswer(new Date("2026-12-28T20:00:00-05:00")),
     /closed for today/);
@@ -160,10 +160,10 @@ test("no-answer line uses today's closing time and Cookie's voice", () => {
 test("multi-intent answers get connectives", () => {
   assert.equal(
     joinResponses([
-      "Yep, we're open till 7 tonight.",
+      "Yep, we're open till 8 tonight.",
       "Which flavor were you looking for?",
     ]),
-    "Yep, we're open till 7 tonight. And which flavor were you looking for?"
+    "Yep, we're open till 8 tonight. And which flavor were you looking for?"
   );
 });
 

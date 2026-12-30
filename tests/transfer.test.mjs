@@ -128,7 +128,7 @@ test("relay does not transfer after closing", async () => {
   );
   assert.equal(sent.length, 1);
   assert.match(sent[0].token, /closed right now/);
-  assert.match(sent[0].token, /10 AM to 7 PM/);
+  assert.match(sent[0].token, /10 AM to 8 PM/);
   assert.doesNotMatch(sent[0].token, /Eastern/);
 });
 

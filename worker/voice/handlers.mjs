@@ -13,8 +13,8 @@ export const CONNECTING = "Sure thing — connecting you to the shop now, one mo
 const CANT_TRANSFER = "I can't transfer this call right now.";
 const CLOSED_TRANSFER =
   "The bakery is closed right now, so I can't connect you to a person. " +
-  "We're open Monday through Saturday, 10 AM to 7 PM, " +
-  "and Sunday, noon to 5 PM.";
+  "We're open Monday through Saturday, 10 AM to 8 PM, " +
+  "and Sunday, noon to 6 PM.";
 
 // Other modules (pickup-link, response copy) phrase the transfer outcome
 // their own way, and that copy changes independently. Recognize every known

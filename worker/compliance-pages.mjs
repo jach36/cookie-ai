@@ -8,7 +8,7 @@
 const BUSINESS = {
   name: "Iverson Cookies",
   address: "3813 Branch Ave, Temple Hills, MD 20748",
-  hours: "Monday-Saturday 10 AM-7 PM, Sunday noon-5 PM Eastern",
+  hours: "Monday-Saturday 10 AM-8 PM, Sunday noon-6 PM Eastern",
   website: "iversoncookies.com",
   websiteUrl: "https://iversoncookies.com"
 };
@@ -124,7 +124,7 @@ that conversation.</p>
 <h2>Sample messages</h2>
 <div class="sample">${BUSINESS.name}: Here's your pickup ordering link:
 ${BUSINESS.website}/?mode=pickup &mdash; reply STOP to opt out.</div>
-<div class="sample">${BUSINESS.name}: We're open today until 7 PM at
+<div class="sample">${BUSINESS.name}: We're open today until 8 PM at
 ${BUSINESS.address}. Reply STOP to opt out.</div>
 
 <h2>Your choices</h2>

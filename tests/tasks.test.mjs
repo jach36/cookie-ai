@@ -77,7 +77,7 @@ async function respond(intents) {
 test("All actions receive answers and goodbye stays last",async()=>{
   const labels=["GOODBYE","MENU","TRANSFER","REWARDS_BALANCE","BUSINESS_HOURS","RESERVATION","PRICING"];
   const reply=await respond(labels.map(intent=>({intent})));
-  for(const phrase of ["Snickerdoodles","transfer","balance","open till 7 tonight","prepay online","$5","Goodbye!"]) {
+  for(const phrase of ["Snickerdoodles","transfer","balance","open till 8 tonight","prepay online","$5","Goodbye!"]) {
     assert.ok(reply.includes(phrase),reply);
   }
   assert.ok(reply.endsWith("Goodbye!"));
@@ -85,7 +85,7 @@ test("All actions receive answers and goodbye stays last",async()=>{
 
 test("Different clarifications survive a successful answer",async()=>{
   const reply=await respond([{intent:"BUSINESS_HOURS"},{intent:"CHECK_INVENTORY",flavor:"Chocolate Chip"},{intent:"CHECK_INVENTORY",quantity:2}]);
-  assert.match(reply,/open till 7 tonight/);
+  assert.match(reply,/open till 8 tonight/);
   assert.match(reply,/how many Chocolate Chip cookies/);
   assert.match(reply,/which flavor/i);
 });

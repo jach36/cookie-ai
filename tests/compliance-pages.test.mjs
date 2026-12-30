@@ -39,10 +39,10 @@ test("/texting shows the exact sign-up flow with disclosures", async () => {
   assert.match(html, /HELP/);
   // Sample messages identify the sender.
   assert.match(html, /Iverson Cookies: Here's your pickup ordering link/);
-  assert.match(html, /Iverson Cookies: We're open today until 7 PM/);
+  assert.match(html, /Iverson Cookies: We're open today until 8 PM/);
   // Business facts and links.
   assert.match(html, /3813 Branch Ave, Temple Hills, MD 20748/);
-  assert.match(html, /Monday-Saturday 10 AM-7 PM, Sunday noon-5 PM/);
+  assert.match(html, /Monday-Saturday 10 AM-8 PM, Sunday noon-6 PM/);
   assert.match(html, /iversoncookies\.com/);
   assert.match(html, /href="https:\/\/cookie-ai\.example\.com\/privacy"/);
   assert.match(html, /href="https:\/\/cookie-ai\.example\.com\/terms"/);

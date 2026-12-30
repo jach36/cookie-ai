@@ -33,7 +33,7 @@ async function call(text=''){
 const admin=async(body,ok=true)=>route(new Request('https://example.com/counter',{headers:ok?{'oai-authenticated-user-id':'test','oai-authenticated-user-email':'x',origin:'https://example.com','content-type':'application/json'}:{},method:body?'POST':'GET',body:JSON.stringify(body)}),env)
 assert.match(await call(),/hints="[^"]*Snickerdoodles[^"]*Chocolate Chip[^"]*"[^>]*>.*Iverson/);assert.match(await call('Do you have any sugar cookies?'),/how many/);assert.match(await call('2 please'),/Redirect/);assert.equal((await admin(undefined,false)).status,404)
 let [r]=await (await admin()).json();assert.equal(r.requestedQuantity,2);assert.equal((await admin({...r,type:'CONFIRMED'},false)).status,404);await admin({...r,type:'CONFIRMED'});assert.match(await call(),/enough/i)
-assert.match(await call('What time do you close?'),/open till 7 tonight/);assert.match(await call('no thanks'),/Hangup/);url='https://example.com/voice/trial';await call();await call('Do you have 2 peanut butter cookies?');db.exec('UPDATE checks SET expires=0');assert.match(await call(),/expired/);console.log('calls and isolation tests passed')
+assert.match(await call('What time do you close?'),/open till 8 tonight/);assert.match(await call('no thanks'),/Hangup/);url='https://example.com/voice/trial';await call();await call('Do you have 2 peanut butter cookies?');db.exec('UPDATE checks SET expires=0');assert.match(await call(),/expired/);console.log('calls and isolation tests passed')
 
 const startUrl='https://example.com/voice/trial'
 const trialConfig = {
@@ -81,9 +81,9 @@ assert.doesNotMatch(resize,/payment link|check for 14/)
 const clockConfig = { ...trialConfig, SIMULATION_TIME: "2026-12-20T14:00:00-05:00" }
 const hoursFields = {SpeechResult:"What time do you close?"}
 const clockStep = async () => (await (await trialPost(startUrl)).text()).match(/action="([^"]+)"/)[1]
-assert.match(await (await trialPost(await clockStep(), clockConfig, hoursFields)).text(), /open till 5 today/)
-assert.match(await (await trialPost(await clockStep(), {SIMULATION_TIME:"bad"}, hoursFields)).text(), /open till 7 tonight/)
-assert.match(await (await signed(await clockStep(), {CallSid:"CA"+"b".repeat(32), ...hoursFields}, {...clockConfig, ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).text(), /open till 7 tonight/)
+assert.match(await (await trialPost(await clockStep(), clockConfig, hoursFields)).text(), /open till 6 tonight/)
+assert.match(await (await trialPost(await clockStep(), {SIMULATION_TIME:"bad"}, hoursFields)).text(), /open till 8 tonight/)
+assert.match(await (await signed(await clockStep(), {CallSid:"CA"+"b".repeat(32), ...hoursFields}, {...clockConfig, ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).text(), /open till 8 tonight/)
 const unsigned = new Request(startUrl, {method:'POST', body:new URLSearchParams({CallSid:'fake'})})
 assert.equal((await route(unsigned,env)).status,403)
 const relay = await signed(startUrl,{CallSid:'relay'},{...env,VOICE_ENGINE:'conversationrelay'})
@@ -179,7 +179,7 @@ mock.restoreAll()
 caller="speech-recovery";
 url=startUrl;
 await call();
-assert.match(await call("Are you guys open today?"),/open till 7 tonight/i);
+assert.match(await call("Are you guys open today?"),/open till 8 tonight/i);
 assert.match(await call("I'd like to check if there are any stickers."),/Did you mean Snickerdoodles/i);
 assert.match(await call("no, I want to see if there are any snicker doodles"),/how many Snickerdoodles/i);
 assert.match(await call("I want to I want some snicker doodles"),/how many Snickerdoodles/i);
