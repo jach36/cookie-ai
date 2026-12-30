@@ -103,7 +103,7 @@ ConversationRelay runs review on session cleanup. Gather runs it on completed fl
 
 Open /training as staff. The selected caller turn is marked >>. The model's confidence is an estimate, not a measured accuracy rate.
 
-- Intent examples contain one high-confidence standalone request and intent per eligible call. /api/conversations/examples returns up to 500 recent examples for offline training.
+- Training candidates contain one high-confidence standalone request and intent per eligible call. /api/conversations/examples returns up to 500 recent examples for offline training.
 - Regression cases contain clear failures. /api/conversations/export includes them alongside staff-labeled bad calls. Staff can supply the expected response. Missing expected responses are not ground truth.
 - Needs review includes ambiguous, incomplete, sensitive, contradictory or failed classifications. A confidence below 0.90 requires review.
 - Skipped covers empty calls and exchanges without a useful task. Staff decisions take priority over automatic routing.
@@ -112,11 +112,11 @@ The reviewer sends transcript text to the configured provider with common phone 
 
 ## Automatic intent retrieval
 
-Apply D1 migration 0006_intent_examples.sql after 0005 before deploying this branch. The same Workers AI binding used by Cookie supplies embeddings with @cf/baai/bge-small-en-v1.5. No Vectorize instance or separate manual approval step is required. POST_CALL_REVIEW=false stops both automatic review and retrieval. This setting does not disable transcript capture.
+Apply D1 migration 0006_intent_examples.sql after 0005 before deploying this branch. The same Workers AI binding used by Cookie supplies embeddings with @cf/baai/bge-small-en-v1.5. No Vectorize instance is needed. Staff must explicitly approve each example. POST_CALL_REVIEW=false stops both automatic review and retrieval. This setting does not disable transcript capture.
 
-Each new completed voice review can index one eligible high-confidence request. The index stores a normalized vector, label, conversation key, model and time. It excludes actions such as transfers and reservations. The source conversation remains in D1 under its existing retention rules. Deleting it cascades to the example. The training page shows the indexing outcome. No historical calls are backfilled.
+On /training, select good, check the approval box and save to index one eligible high-confidence request. Marking good alone does not opt in. Previously auto-indexed calls require explicit approval again. The index stores a normalized vector, label, conversation key, model and time. It excludes actions such as transfers and reservations. The source conversation remains in D1 under its existing retention rules. Deleting it cascades to the example. The training page shows the indexing outcome. No historical calls are backfilled.
 
-When a turn needs the AI classifier, Cookie searches up to 200 recent eligible examples using cosine similarity. Only the best matching intent label is supplied to the classifier. Other callers' words and past answers are never placed in the prompt. Scores below 0.82, competing labels within 0.04, lookup errors and timeouts fall back to normal classification. These are initial thresholds, not accuracy guarantees. Fast-path, handbook and context matches avoid the lookup. Marking a call bad excludes its example on the next lookup.
+When a turn needs the AI classifier, Cookie searches up to 200 recent eligible examples using cosine similarity. Only the best matching intent label is supplied to the classifier. Other callers' words and past answers are never placed in the prompt. Scores below 0.82, competing labels within 0.04, lookup errors and timeouts fall back to normal classification. These are initial thresholds, not accuracy guarantees. The legacy fast path avoids lookup. Tool planning checks for an approved hint before inference. Marking a call bad excludes its example on the next lookup.
 
 Embedding requests add AI usage for eligible calls and ambiguous turns. Enable for customer traffic only after addressing disclosure and consent. The protections for sensitive text are best effort. Treat vectors and original transcripts as private.
 
@@ -135,3 +135,50 @@ While paused, the staff screen shows "Live counter paused" and continues polling
 ### Google Voice forwarding
 
 Set `GOOGLE_VOICE_NUMBER` in the Worker runtime to the full forwarding number in E.164 format (for example, `+12025550123`). ConversationRelay waits five seconds before answering when Twilio sends that exact `ForwardedFrom` value. Direct calls and calls missing forwarding metadata answer immediately. Remove the variable to disable the delay.
+
+## Tool receptionist and independent call reviews
+
+These runtime settings are independent. Deploy to a test Worker first. Keep the original Worker configuration for rollback.
+
+```dotenv
+RELAY_AGENT=tools
+LIVE_AI_PROVIDER=cloudflare
+REVIEW_AI_PROVIDER=grok
+POST_CALL_REVIEW=false
+```
+
+Use a Worker secret for XAI_API_KEY. Set REVIEW_AI_MODEL to an available xAI model supporting structured Responses output. Change POST_CALL_REVIEW to true only when you are ready to share masked transcripts with that provider and pay for inference. Never put credentials in Git or browser variables. Avoid external review if you cannot authorize disclosure. Redaction is incomplete. The review request uses store=false on the Responses API, which does not guarantee zero provider retention.
+
+To move review to Workers AI, set REVIEW_AI_PROVIDER=cloudflare and remove REVIEW_AI_MODEL or select a Workers AI model. Both roles will then use the same AI binding and quota. Embeddings still use Workers AI regardless of the reviewer. No additional D1 migration is needed after 0006. To revert live behavior set RELAY_AGENT=hybrid. Disable automatic review and retrieval with POST_CALL_REVIEW=false.
+
+For either LIVE_AI_ or REVIEW_AI_ use the following suffixes.
+
+- PROVIDER supports cloudflare (AI binding), grok (XAI_API_KEY), ollama (OLLAMA_BASE_URL), openai (OPENAI_API_KEY) and gemini (GEMINI_API_KEY). The last two require models supporting the Responses and OpenAI-compatible chat formats respectively. Existing AI_PROVIDER and AI_MODEL are legacy defaults. If no provider is specified, the AI binding selects Cloudflare, otherwise Ollama.
+- MODEL overrides the default. TEMPERATURE (0–2), TIMEOUT_MS (100–20000) and MAX_TOKENS (1–8192, capped by the task) are optional. Keep tool and review temperatures low.
+- FALLBACK_PROVIDER and FALLBACK_MODEL are optional. A distinct backup reserves 35% of the request deadline. A failure may share the same input with the backup and consume additional credits. No fallback provider is enabled by default. Invalid tool arguments fall back to existing routing. Unreviewable calls stay in the manual queue.
+
+### Call flow
+
+The new mode uses validated JSON tool plans across Relay and Gather. Pending consent, checkout, known safety questions, readbacks and other existing deterministic handlers may answer first. The model selects operations. The application executes them and speaks verified facts. Menu browsing offers an SMS link if available. A specific product lookup uses the Square snapshot and handbook, never live stock. A missing item is unconfirmed. Keep Square catalog sync current. Stock checks, checkout, SMS consent, live counter rules and human transfer checks use existing handlers.
+
+Review is separate from the live reply. On /training, inspect the highlighted turn, suggested reply, lesson and synthetic question. Suggestions are untrusted drafts. Only the approved question-to-intent mapping affects retrieval. The generated lesson and reply are never inserted into the system prompt. A bad call stays a regression example, with the staff expected response separate from AI proposals. To revoke an example, clear approval or mark bad and save. If indexing was unavailable, check the AI binding and save approval again.
+
+### Validation
+
+Run npm test for deterministic tests. With Ollama running, use `node scripts/benchmark-tools.mjs 5` for a small replay or omit 5 for 100 synthetic two-turn conversations. The default URL is http://localhost:11434. This compares exact task slots, tool use, fallback and p95 latency with hybrid. It does not score spoken quality. Remote HTTP providers require ALLOW_REMOTE_BENCHMARK=true and their credentials. The Node script cannot access a Workers AI binding. No customer transcript, D1 database or Twilio credentials are required.
+
+The staff-only /api/conversations/metrics report compares good and bad verdicts against staff labels by provider and model, with abstentions shown separately. This is descriptive agreement on reviewed calls. Review a balanced sample of successes and failures, including unfamiliar products, interruptions and corrections, before trusting scores. Reserve separate held-out calls for final evaluation.
+
+## Grok Bot routine and signed callbacks
+
+This alternative to the direct xAI reviewer posts to a Cursor automation webhook. Configure the Worker runtime and local ignored .dev.vars separately. Set REVIEW_AI_PROVIDER=grok-bot, REVIEW_WEBHOOK_URL to the routine endpoint, and REVIEW_WEBHOOK_ENABLED=false. Save the raw sender key as REVIEW_WEBHOOK_SECRET without a Bearer prefix. The URL and key belong outside Git. No XAI_API_KEY is needed for this route.
+
+With local credentials configured, run `node --env-file=.dev.vars scripts/test-review-webhook.mjs --send-sample` to send one fictional call. It bypasses both switches only for this fixed sample, consumes a routine run and never touches D1. Check Grok chat for a review of the graduation cake question.
+
+After deploying the branch, set POST_CALL_REVIEW=true and REVIEW_WEBHOOK_ENABLED=true only when ready for external processing. Switch REVIEW_WEBHOOK_ENABLED back to false to stop routine delivery. The routine receives a random reference, outcome, truncation indicator and up to 100 turns or 12,000 characters. Redaction of phone numbers, emails and URLs is best effort. Names, spoken numbers and other identifying details can remain. The Worker does not send call IDs, timestamps, account data or audio.
+
+Accepted means delivery only. Check Grok chat for results and /training?stage=review for the reference. Ask the routine to include conversationId in each chat report. The outbound sender does not retry. The standalone sample has no D1 mapping and cannot receive callbacks. A staff label can mark a failed call for regression, but chat reports alone do not create training candidates. Use the direct provider for structured in-app proposals and retrieval approval.
+
+Apply migrations 0007 and 0008 before deployment. Set a fresh high-entropy REVIEW_CALLBACK_SECRET in the Worker and the bot vault independently of the outbound key. Set REVIEW_CALLBACK_ENABLED=true. Only POST /api/reviews needs machine access outside interactive sign-in. Keep staff pages protected. Send the bot REVIEW-CONTRACT.md. Enable REVIEW_SAMPLE_ENABLED=true temporarily and use /training/reviews to trigger a single fictional call with D1 correlation, while both customer delivery switches remain false. Disable the sample switch after testing. Inspect the response reference and confirm a pending row appears. A sent receipt alone does not establish completion. If delivery was missed, ask the bot to resend the identical review with fresh signature headers.
+
+Approve the parent and individual items separately. Rejecting a parent retires it and permits the next numbered revision. Approved synthetic lessons are excluded from live retrieval. REVIEW_LESSONS_ENABLED=true in tools mode adds at most two approved guidance snippets selected by keyword overlap from the last 80 eligible lessons. No automatic prompt edits or embedding calls. Review any guidance before approval. Approved regression cases are available at /training/reviews?export=1 for manual evaluation. Scores are bot estimates. Call and review deletion is tied to the existing retention sweep.

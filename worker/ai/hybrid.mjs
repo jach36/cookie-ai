@@ -1,3 +1,4 @@
+import { planTools } from "./receptionist.mjs";
 import { runStructuredAgent } from "./structured-agent.mjs";
 import { planMessage } from "./llm-first.mjs";
 import { createConversation, updateConversation } from "./conversation/memory.mjs";
@@ -78,6 +79,19 @@ export async function runHybridAgent(message,options={}) {
   const reason=chooseRoute(message,trial);
   let path="structured";
   const planTurn=async ai=>{
+    if((options.env ?? options.callOptions?.env)?.RELAY_AGENT==="tools") {
+      try {
+        const plan=await planTools(message,trial,ai,signal,options.db);
+        if(!plan) return null;
+        path="tools";
+        if(plan.controls.includes("RECAP")) plan.recapText=recapText(trial);
+        return plan;
+      } catch(error) {
+        if(signal?.aborted) throw error;
+        path="fallback";
+        return null;
+      }
+    }
     if(reason==="structured") return null;
     path="fallback";
     try {

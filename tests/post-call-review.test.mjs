@@ -15,6 +15,7 @@ function setup() {
   sql.exec(readFileSync("drizzle/0005_call_training_loop.sql","utf8"));
   sql.exec(readFileSync("drizzle/0000_shiny_dormammu.sql","utf8"));
   sql.exec(readFileSync("drizzle/0006_intent_examples.sql","utf8"));
+  sql.exec(readFileSync("drizzle/0007_review_requests.sql","utf8"));
   const db = {prepare:q=>({all:()=>({results:sql.prepare(q).all()}),bind:(...args)=>({
     run:()=>({meta:sql.prepare(q).run(...args)}),
     first:()=>sql.prepare(q).get(...args),
@@ -43,6 +44,8 @@ test("relay cleanup schedules a single review and staff can override the trainin
   await Promise.all(jobs);
   assert.equal(prompts.length,1);
   assert.doesNotMatch(prompts[0],/12025550123/);
+  assert.deepEqual(await trainingExamples(db),[]);
+  await labelConversation(db,call.id,{label:"good",approveIntent:true},env);
   assert.deepEqual(await trainingExamples(db),[{input:call.transcript[0].text,intent:"BUSINESS_HOURS"}]);
   await labelConversation(db,call.id,{label:"bad",expectedResponse:"Try again"});
   await run();
@@ -83,7 +86,7 @@ test("signed Gather completion handler uses the latest saved step and staff can 
   const headers={"oai-authenticated-user-email":"staff@example.com","oai-authenticated-user-id":"u1"};
   const request=(path,h=headers)=>handleTraining(new Request("https://example.org"+path,{headers:h}),{OWNER_EMAIL:"staff@example.com"},db);
   assert.equal((await request("/api/conversations/examples",{})).status,404);
-  assert.equal((await (await request("/api/conversations/examples")).json()).length,1);
+  assert.equal((await (await request("/api/conversations/examples")).json()).length,0);
   assert.match(await (await request("/training?stage=training")).text(),/When are you closing today/);
   assert.doesNotMatch(await (await request("/training?stage=review")).text(),/When are you closing today/);
 });
@@ -117,6 +120,9 @@ test("post-call indexing influences only fallback classification and staff rejec
   const message="When do y'all call it a night?";
   assert.equal(await retrieveHint(db,env,message),"");
   await run();
+  assert.equal(await retrieveHint(db,env,message),"");
+  assert.equal((await getConversation(db,call.id)).flags.aiReview.retrieval,"pending");
+  await labelConversation(db,call.id,{label:"good",approveIntent:true},env);
   assert.equal((await getConversation(db,call.id)).flags.aiReview.retrieval,"indexed");
   const hint=await retrieveHint(db,env,message);
   assert.match(hint,/BUSINESS_HOURS/);
@@ -136,6 +142,7 @@ test("post-call indexing influences only fallback classification and staff rejec
 test("unrelated vectors, conflicting matches and embedding outages leave the classifier alone",async()=>{
   const {db,env,run,result,call}=setup();
   await run();
+  await labelConversation(db,call.id,{label:"good",approveIntent:true},env);
   const query="Do you deliver gift boxes?";
   const other={AI:{run:async()=>({data:[Array.from({length:384},(_,i)=>i===2?1:0)]})}};
   assert.equal(await retrieveHint(db,other,query),"");
@@ -143,6 +150,7 @@ test("unrelated vectors, conflicting matches and embedding outages leave the cla
   call.id="CA2";
   result.intent="FAQ_shipping";
   await run();
+  await labelConversation(db,call.id,{label:"good",approveIntent:true},env);
   assert.equal(await retrieveHint(db,env,query),"");
 });
 
@@ -164,4 +172,113 @@ test("manual review saves transcripts without classification or indexing and res
     assert.deepEqual(await listConversations(db,{stage:"review"}),[]);
     assert.equal((await listConversations(db,{stage:"staff"}))[0].id,call.id);
   }
+});
+
+test("Grok reviews one call, staff sees escaped proposal and approval feeds the live planner",async t=>{
+  const {db,call,env,run,result}=setup();
+  Object.assign(env,{OWNER_EMAIL:"staff@example.com",REVIEW_AI_PROVIDER:"grok",XAI_API_KEY:"fake",RELAY_AGENT:"tools"});
+  let requests=0;
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    requests++;
+    assert.equal(url,"https://api.x.ai/v1/responses");
+    assert.ok(!options.body.includes(call.caller));
+    const text=JSON.stringify({labels:[{...result,lesson:"<script>unsafe</script>",suggestedReply:"I close at eight.",scenario:"How late can I visit?"}]});
+    return Response.json({output:[{type:"message",content:[{type:"output_text",text}]}]});
+  });
+  await run();
+  await run();
+  assert.equal(requests,1);
+  const headers={"oai-authenticated-user-email":"staff@example.com","oai-authenticated-user-id":"u1",origin:"https://example.org"};
+  const request=(path,body)=>handleTraining(new Request(headers.origin+path,{headers,...(body && {method:"POST",body:JSON.stringify(body)})}),env,db);
+  const page=await (await request("/training")).text();
+  assert.match(page,/&lt;script&gt;unsafe/);
+  assert.doesNotMatch(page,/<script>unsafe/);
+  assert.equal((await request("/api/conversations/CA1/label",{label:"good",approveIntent:true})).status,200);
+  const [stats]=await (await request("/api/conversations/metrics")).json();
+  assert.equal(stats.provider,"grok");
+  assert.equal(stats.goodCallRecall,1);
+  assert.equal(stats.badCallRecall,null);
+  const {runHybridAgent}=await import("../worker/ai/hybrid.mjs");
+  const embed=env.AI.run;
+  let system;
+  env.AI.run=async (model,input)=>{
+    if(input.text) return embed(model,input);
+    system=input.messages[0].content;
+    return {response:{labels:[{tool:"getHours"}]}};
+  };
+  const reply=await runHybridAgent("When are you calling it a night?",{env,db,now:new Date("2026-12-22T14:00:00-05:00")});
+  assert.equal(reply.path,"tools");
+  assert.match(system,/similar previously resolved request matched BUSINESS_HOURS/);
+  assert.doesNotMatch(system,/unsafe|At eight/);
+  assert.equal(requests,1);
+});
+
+test("a failing Grok review uses only the configured fallback and keeps suggestions separate from truth",async t=>{
+  const {env,result,db,run}=setup();
+  Object.assign(env,{REVIEW_AI_PROVIDER:"grok",XAI_API_KEY:"fake",REVIEW_AI_FALLBACK_PROVIDER:"cloudflare"});
+  Object.assign(result,{verdict:"bad",tag:"wrong_answer",suggestedReply:"Try again",scenario:"Are you open now?"});
+  t.mock.method(globalThis,"fetch",async()=>new Response("",{status:503}));
+  await run();
+  const [item]=await exportTestCases(db);
+  assert.equal(item.expected,null);
+  assert.equal(item.proposedScenario,result.scenario);
+  assert.equal(item.suggestedReply,result.suggestedReply);
+  assert.equal((await getConversation(db,"CA1")).flags.aiReview.provider,"cloudflare");
+  assert.equal(await labelConversation(db,"CA1",{label:"good",approveIntent:true},env),false);
+});
+
+const routine={
+  REVIEW_AI_PROVIDER:"grok-bot",REVIEW_WEBHOOK_ENABLED:"true",
+  REVIEW_WEBHOOK_URL:"https://api2.cursor.sh/automations/webhook/11111111-1111-4111-9111-111111111111",
+  REVIEW_WEBHOOK_SECRET:"test-only"
+};
+
+test("a saved voice call triggers one masked bot review, never automatic approval",async t=>{
+  const {db,env,call,run,prompts}=setup();
+  Object.assign(env,routine);
+  call.transcript[0].text+=" test@example.com (202) 555-0100 https://example.org/private";
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response("accepted"));
+  await run();
+  await run();
+  assert.equal(sent.mock.callCount(),1);
+  const [url,options]=sent.mock.calls[0].arguments;
+  assert.equal(url,routine.REVIEW_WEBHOOK_URL);
+  assert.equal(options.headers.Authorization,"Bearer test-only");
+  assert.equal(options.redirect,"error");
+  assert.doesNotMatch(options.body,/example|555|CA1|test-only/);
+  const payload=JSON.parse(options.body);
+  assert.deepEqual(payload.turns.map(t=>t.speaker),["customer","cookie","customer","cookie"]);
+  assert.match(payload.turns[0].text,/When are you closing/);
+  const review=(await getConversation(db,call.id)).flags.aiReview;
+  assert.equal(review.delivery,"accepted");
+  assert.equal(review.reviewId,payload.conversationId);
+  assert.equal(review.stage,"review");
+  assert.equal(prompts.length,0);
+  assert.deepEqual(await trainingExamples(db),[]);
+});
+
+test("routine is opt-in and cannot forward secrets to an unrelated host",async t=>{
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response());
+  for(const change of [{REVIEW_WEBHOOK_ENABLED:"false"},{REVIEW_WEBHOOK_SECRET:""},
+    {REVIEW_WEBHOOK_URL:"https://api2.cursor.sh.invalid/automations/webhook/123"},
+    {POST_CALL_REVIEW:"false"},{channel:"sms"},{empty:true}]){
+    const {env,call,run,prompts}=setup();
+    Object.assign(env,routine,change);
+    if(change.channel) call.channel=change.channel;
+    if(change.empty) call.transcript=[];
+    await run();
+    assert.equal(prompts.length,0);
+  }
+  assert.equal(sent.mock.callCount(),0);
+});
+
+test("routine failures stay in the manual queue without storing upstream errors",async t=>{
+  const {db,env,call,run}=setup();
+  Object.assign(env,routine);
+  t.mock.method(globalThis,"fetch",async()=>new Response("private error",{status:401}));
+  await run();
+  const review=(await getConversation(db,call.id)).flags.aiReview;
+  assert.equal(review.delivery,"failed");
+  assert.equal(review.stage,"review");
+  assert.doesNotMatch(JSON.stringify(review),/private error/);
 });

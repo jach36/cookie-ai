@@ -1,3 +1,4 @@
+import { decisions } from "./decisions.mjs";
 // Training-loop review API + page. Same auth guard as the counter:
 // allowlisted staff via OpenAI Sites headers or verified Cloudflare
 // Access JWT (see worker/auth/staff.mjs). Unauthenticated requests
@@ -6,7 +7,8 @@ import {
   listConversations, getConversation, labelConversation, exportTestCases,
 } from "./capture.mjs";
 import { trainingExamples } from "./review.mjs";
-import { isStaff } from "../auth/staff.mjs";
+import { reviewerMetrics } from "./metrics.mjs";
+import { staffEmail, isStaff } from "../auth/staff.mjs";
 
 export { isStaff };
 
@@ -40,8 +42,9 @@ async function reviewPage(request, env, db) {
       ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
       ${r.flags.aiReview ? `<p>AI review &middot; <strong>${escapeHtml(r.flags.aiReview.stage)}</strong>
         ${escapeHtml([r.flags.aiReview.intent, r.flags.aiReview.tag !== "none" && r.flags.aiReview.tag,
-          r.flags.aiReview.reason, r.flags.aiReview.retrieval, r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
+          r.flags.aiReview.reason, r.flags.aiReview.reviewId, r.flags.approvedIntent ? r.flags.aiReview.retrieval : r.flags.aiReview.stage==="training" && "not approved", r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
         ${r.label ? "(staff decision overrides AI)" : ""}</p>` : ""}
+      ${r.flags.aiReview ? [r.flags.aiReview.lesson,r.flags.aiReview.suggestedReply,r.flags.aiReview.scenario].map((text,i)=>text ? "<p><strong>"+["Lesson","Proposed reply","Test question"][i]+"</strong> "+escapeHtml(text)+"</p>" : "").join("") : ""}
       <pre>${escapeHtml(r.transcript.map((t,i) =>
         (i === r.flags.aiReview?.turn ? ">> " : "") +
         (t.role === "caller" ? "Caller: " : "Cookie: ") + t.text).join("\n"))}</pre>
@@ -54,6 +57,7 @@ async function reviewPage(request, env, db) {
           <option>bad_transfer</option><option>other</option>
         </select>
         <input name="expectedResponse" value="${escapeHtml(r.expectedResponse)}" placeholder="Cookie should have said…" size="50">
+        ${r.flags.aiReview?.stage==="training" ? `<label><input type="checkbox" name="approveIntent" ${r.flags.approvedIntent ? "checked" : ""}>Approve caller question and intent for retrieval (good calls only)</label>` : ""}
         <button>Save label</button>
       </form>
     </article>`).join("\n");
@@ -64,12 +68,13 @@ async function reviewPage(request, env, db) {
 article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px 18px;margin:14px 0}
 pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
 a{color:#9a5b14}</style></head><body>
-<h1>Cookie training review</h1>
-<p>Review queues &middot; <a href="/training?stage=training">Intent examples</a> &middot;
+<h1>Cookie training review</h1><a href="/training/reviews">External reviews and lesson approvals</a>
+<p>Review queues &middot; <a href="/training?stage=training">Training candidates</a> &middot;
 <a href="/training?stage=regression">Regression cases</a> &middot;
 <a href="/training?stage=review">Needs review</a> &middot;
 <a href="/training?stage=skip">Skipped</a> &middot;
 <a href="/training?stage=staff">Staff decisions</a> &middot;
+<a href="/api/conversations/metrics">Reviewer agreement</a> ·
 <a href="/api/conversations/examples">Export intent examples (JSON)</a></p>
 <p>Filter: <a href="/training">all</a> ·
 <a href="/training?outcome=unanswered">unanswered</a> ·
@@ -84,11 +89,13 @@ document.querySelectorAll("form[data-id]").forEach(f => {
   f.addEventListener("submit", async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
+    data.approveIntent = data.approveIntent === "on";
     if (data.label === "good" || !data.failureTag) delete data.failureTag;
     const r = await fetch("/api/conversations/" + f.dataset.id + "/label", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(data)});
-    f.querySelector("button").textContent = r.ok ? "Saved ✓" : "Failed";
+    if (r.ok) location.reload();
+    else f.querySelector("button").textContent = "Failed";
   });
 });
 </script></body></html>`, {
@@ -100,6 +107,10 @@ document.querySelectorAll("form[data-id]").forEach(f => {
 export async function handleTraining(request, env, db) {
   const url = new URL(request.url);
   const path = url.pathname;
+  if(path==="/training/reviews") {
+    const email=await staffEmail(request,env);
+    return email ? decisions(request,db,email,env) : new Response("Unavailable",{status:404});
+  }
   if (path !== "/training" && !path.startsWith("/api/conversations")) return null;
   if (!(await isStaff(request, env))) return new Response("Unavailable", { status: 404 });
 
@@ -118,6 +129,7 @@ export async function handleTraining(request, env, db) {
       limit: url.searchParams.get("limit"),
     }));
   }
+  if (path === "/api/conversations/metrics" && request.method === "GET") return json(await reviewerMetrics(db));
   if (path === "/api/conversations/examples" && request.method === "GET") {
     return json(await trainingExamples(db));
   }
@@ -131,7 +143,7 @@ export async function handleTraining(request, env, db) {
     }
     const body = await request.json().catch(() => null);
     if (!body) return json({ error: "invalid json" }, 400);
-    const ok = await labelConversation(db, decodeURIComponent(labelMatch[1]), body);
+    const ok = await labelConversation(db, decodeURIComponent(labelMatch[1]), body, env);
     return json({ ok }, ok ? 200 : 400);
   }
   const idMatch = path.match(/^\/api\/conversations\/([^/]+)$/);

@@ -1,3 +1,4 @@
+import { runHybridAgent } from "../ai/hybrid.mjs";
 import { recordStaffReply, rememberSpoken } from "../ai/conversation/memory.mjs";
 import { speechHints } from "../ai/intent/speech.mjs";
 import { CALL_GREETING } from "./messages.mjs";
@@ -149,7 +150,8 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
 
   // A slow model must not keep the trial webhook open past its five-second deadline.
   const conversation = structuredClone(state.conversation);
-  const turn = runStructuredAgent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000), ctx })
+  const agent = options?.env?.RELAY_AGENT === "tools" ? runHybridAgent : runStructuredAgent;
+  const turn = agent(input, { db, conversation, callOptions: options, now: businessNow, inventoryNow: new Date(), signal: AbortSignal.timeout(10000), ctx })
     .then(({ response, executed, transfer }) => ({
       transfer,
       directTransfer: executed.results.some(item => item.type === "REQUEST_TRANSFER"),

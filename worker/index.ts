@@ -1,3 +1,4 @@
+import { handleReviewCallback } from "./training/review-callback.mjs";
 import { readPhoneCart } from "./voice/phone-cart.mjs";
 import { route } from './phone.mjs';
 import handler from "vinext/server/fetch-handler";
@@ -40,6 +41,8 @@ const worker = {
     if (url.pathname.startsWith("/voice/dial-result/")) {
       return handleDialResult(request, env, env.DB);
     }
+
+    if (url.pathname === "/api/reviews") return handleReviewCallback(request, env, env.DB);
 
     // Training-loop review (staff-authenticated, same guard as counter).
     const training = await handleTraining(request, env, env.DB);
