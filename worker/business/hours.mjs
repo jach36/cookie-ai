@@ -3,7 +3,7 @@ import { BUSINESS_RULES } from "./menu.mjs";
 export const TIMEZONE = "America/New_York";
 
 export const BUSINESS_HOURS = {
-  Sunday:    { open: 12, close: 17 },
+  Sunday:    { open: 12, close: 18 },
   Monday:    { open: 10, close: 20 },
   Tuesday:   { open: 10, close: 20 },
   Wednesday: { open: 10, close: 20 },
