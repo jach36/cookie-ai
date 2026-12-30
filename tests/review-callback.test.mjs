@@ -50,7 +50,11 @@ test("signed bot delivery, approval, revocation, revision and deletion",async t=
     ...(body && {method:"POST",body:new URLSearchParams(body)})
   }),env,db);
   assert.equal((await staff(null,"",false)).status,404);
-  assert.match(await (await staff()).text(),/naturalness/);
+  const html=await (await staff()).text();
+  assert.match(html,/Natural conversation/);
+  assert.match(html,/Lessons for Cookie/);
+  assert.match(html,/Practice calls/);
+  assert.doesNotMatch(html,/<pre>|"turnIndex":/);
   const {id}=sql.prepare("SELECT id FROM call_reviews").get();
   const lesson=sql.prepare("SELECT * FROM review_lessons").get();
   const query=lesson.situation;
