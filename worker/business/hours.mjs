@@ -4,12 +4,12 @@ export const TIMEZONE = "America/New_York";
 
 export const BUSINESS_HOURS = {
   Sunday:    { open: 12, close: 17 },
-  Monday:    { open: 10, close: 19 },
-  Tuesday:   { open: 10, close: 19 },
-  Wednesday: { open: 10, close: 19 },
-  Thursday:  { open: 10, close: 19 },
-  Friday:    { open: 10, close: 19 },
-  Saturday:  { open: 10, close: 19 },
+  Monday:    { open: 10, close: 20 },
+  Tuesday:   { open: 10, close: 20 },
+  Wednesday: { open: 10, close: 20 },
+  Thursday:  { open: 10, close: 20 },
+  Friday:    { open: 10, close: 20 },
+  Saturday:  { open: 10, close: 20 },
 };
 
 export const HOLIDAY_OVERRIDES = {
