@@ -1,3 +1,4 @@
+import { contextualReply, expandSubject, rememberSubject } from "./conversation/awareness.mjs";
 import { recoverStock } from "./intent/stock-recovery.mjs";
 import { retrieveHint } from "../training/rag.mjs";
 import { createProvider } from "./providers/provider.mjs";
@@ -76,7 +77,7 @@ function orderFlowReply(message, conversation, callOptions) {
 }
 
 // "What are your hours?" gets the full range for the day asked —
-// "We're open 10 AM to 7 PM today." — never just the closing time.
+// "We're open 10 AM to 8 PM today." — never just the closing time.
 // Only sole-topic hours questions take this path; "how late are you
 // open?" and multi-part questions keep their existing answers.
 function hoursRangeReply(message, now) {
@@ -274,6 +275,7 @@ export async function runStructuredAgent(
     const response = result.detected?.stockRecovery ? result.response : guardRepeatedResponse(
       conversation.lastResponse, result.response,
       { message, orderChannel: conversation.orderChannel });
+    rememberSubject(conversation,result);
     rememberTurn(conversation,message,response,result,now.getTime(),priorTasks);
     const milliseconds = Math.round(performance.now() - start);
     return { ...result, message, response,
@@ -293,9 +295,11 @@ export async function runStructuredAgent(
     return finish({response:"You're welcome!",source:"CONTEXT",responseSource:"ACKNOWLEDGMENT",
       boundaryState:"NORMAL",executed:{results:[]}});
   }
+  const followup=contextualReply(conversation,message);
+  if(followup) return finish(followup);
   const offerAnswer = await answerOffer(conversation, message, callOptions);
   if (offerAnswer?.response) {
-    return finish({ response: offerAnswer.response, transfer: offerAnswer.transfer,
+    return finish({ response: offerAnswer.response, linkSent:offerAnswer.linkSent, transfer: offerAnswer.transfer,
       source: "CONTEXT", responseSource: "OFFER", boundaryState: "NORMAL",
       executed: { results: [] } });
   }
@@ -399,7 +403,7 @@ if (offerAnswer?.recheck) {
 
 } else {
   try {
-    detected = recoverStock(message,conversation) ?? await planTurn?.(ai) ?? await interpretTasks(message, baseUrl, model, conversation, signal, ai);
+    detected = recoverStock(message,conversation) ?? await planTurn?.(ai) ?? await interpretTasks(message, baseUrl, model, conversation, signal, ai, now);
     if (detected.controls?.includes("RECAP") && detected.recapText) {
       return finish({detected, response:detected.recapText, source:detected.source,
         responseSource:"RECAP", boundaryState:"NORMAL", executed:{results:[]}});
@@ -575,7 +579,9 @@ if (detected.clarification) {
     delete conversation.repair;
   }
   if (hasKnowledge) {
-    const answer = knowledgeReply(detected.knowledge);
+    const detail=!detected.intents.length && expandSubject(conversation,message,detected.knowledge);
+    if(detail) return finish(detail);
+    const answer = knowledgeReply(detected.knowledge,message);
     const other = isAssist(response) ? "" : response;
     response = [answer, other].filter(Boolean).join(" ");
     responseSource = other ? "KNOWLEDGE_AND_TOOLS" : "KNOWLEDGE";

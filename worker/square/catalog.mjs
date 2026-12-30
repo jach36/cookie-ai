@@ -277,7 +277,18 @@ export function isCatalogPriceQuestion(message) {
 // or the caller is clearly asking about pickup/shipping/online ordering.
 export function catalogAnswerForMessage(snapshot, message, genericFlavors = []) {
   if (!snapshot || !isCatalogPriceQuestion(message)) return null;
-  const [item] = findCatalogItems(snapshot, message, 1);
+  const matches = findCatalogItems(snapshot, message);
+  const [item] = matches;
+  const size=/\b(small|medium|large)\b/i;
+  if(item && !size.test(message) && size.test(item.name)){
+    const base=name=>normalizeWords(name.replace(size,"")).join(" ");
+    const sizes=matches.filter(m=>size.test(m.name) && base(m.name)===base(item.name));
+    if(sizes.length>1){
+      const prices=sizes.map(m=>formatCatalogAnswer(m,{message}));
+      if(prices.every(Boolean)) return prices.join(" ");
+      return "Which size did you mean?";
+    }
+  }
   if (!item) return null;
   const generic = new Set(genericFlavors.map((f) => normalizeWords(f).join(" ")));
   const itemKey = normalizeWords(item.name)

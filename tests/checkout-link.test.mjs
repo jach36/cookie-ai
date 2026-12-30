@@ -86,19 +86,19 @@ const ask = (message, conversation) => runStructuredAgent(message, {
 test("hours: full range today, named day, closed-for-today", async () => {
   const conversation = createConversation();
   assert.equal((await ask("What are your hours?", conversation)).response,
-    "We're open 10 AM to 7 PM today.");
+    "We're open 10 AM to 8 PM today.");
   assert.equal((await ask("What are your Saturday hours?", conversation)).response,
-    "We're open 10 AM to 7 PM Saturday.");
+    "We're open 10 AM to 8 PM Saturday.");
   assert.equal((await ask("What are your Sunday hours?", conversation)).response,
-    "We're open 12 PM to 5 PM Sunday.");
+    "We're open 12 PM to 6 PM Sunday.");
   // After closing: closed + today's range + next opening.
   assert.equal(
     hoursRangeAnswer("today", new Date("2026-12-28T20:00:00-05:00")),
-    "We're closed for today — we were open 10 AM to 7 PM. " +
+    "We're closed for today — we were open 10 AM to 8 PM. " +
     "We open tomorrow at 10 AM.");
   // "How late" still gets the short closing answer, not the range.
   assert.match((await ask("Yo how late yall open till?", conversation)).response,
-    /open till 7 tonight/);
+    /open till 8 tonight/);
 });
 
 test("parse: quantity words, dozen, exact variation", () => {
@@ -270,7 +270,7 @@ test("SMS: order text, then yes texts the checkout link", async t => {
   };
 
   assert.match(await send("What are your hours?"),
-    /open 10 AM to 7 PM today\./);
+    /open 10 AM to 8 PM today\./);
   assert.match(await send("12 snickerdoodles for pickup"),
     /12 Snickerdoodles for pickup, \$10\. I can text you a checkout link so you can pay now and reserve your order. Want me to send it\?/);
   // "yes" answers the pending offer, not the A2P opt-in.

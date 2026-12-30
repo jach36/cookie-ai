@@ -92,6 +92,7 @@ export function memoryContext(c,budget=HISTORY_CHARS) {
   return {
     state:c.state ?? "GREETING",
     opening:c.opening,
+    subject:c.subject,
     orderChannel:c.orderChannel,
     arrivalStatus:c.pickup?.arrivalStatus,
     offerKind:c.offer?.kind,
@@ -185,6 +186,7 @@ export function rememberSpoken(c,text) {
 }
 
 export function recordStaffReply(c,text,confirmed) {
+  c.subject=null;
   const items=(c.activeTasks ?? []).filter(t=>t.intent==="CHECK_INVENTORY");
   if (confirmed) complete(c,items);
   c.activeTasks=(c.activeTasks ?? []).filter(t=>t.intent!=="CHECK_INVENTORY");

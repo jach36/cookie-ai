@@ -27,7 +27,7 @@ test("An inventory request can collect the flavor after the count", async () => 
 test("Short menu references survive a switch to hours and a correction", async () => {
   const ask = session();
   assert.match((await ask("Y'all got any choco left?")).response,/Chocolate Chip/);
-  assert.match((await ask("Yo how late yall open till?")).response,/open till 7 tonight/);
+  assert.match((await ask("Yo how late yall open till?")).response,/open till 8 tonight/);
   assert.deepEqual((await ask("just a couple")).trace[0].args,{flavor:"Chocolate Chip",quantity:2});
   assert.equal((await ask("nah actually make that seven")).trace[0].args.quantity,7);
   assert.equal((await ask("double that")).trace[0].args.quantity,14);

@@ -3,13 +3,13 @@ import { BUSINESS_RULES } from "./menu.mjs";
 export const TIMEZONE = "America/New_York";
 
 export const BUSINESS_HOURS = {
-  Sunday:    { open: 12, close: 17 },
-  Monday:    { open: 10, close: 19 },
-  Tuesday:   { open: 10, close: 19 },
-  Wednesday: { open: 10, close: 19 },
-  Thursday:  { open: 10, close: 19 },
-  Friday:    { open: 10, close: 19 },
-  Saturday:  { open: 10, close: 19 },
+  Sunday:    { open: 12, close: 18 },
+  Monday:    { open: 10, close: 20 },
+  Tuesday:   { open: 10, close: 20 },
+  Wednesday: { open: 10, close: 20 },
+  Thursday:  { open: 10, close: 20 },
+  Friday:    { open: 10, close: 20 },
+  Saturday:  { open: 10, close: 20 },
 };
 
 export const HOLIDAY_OVERRIDES = {
@@ -561,7 +561,7 @@ export function hoursRangeAnswer(requestedDay = "today", now = new Date()) {
   if (!data) return null;
 
   if (data.status === "REGULAR_HOURS") {
-    return "We're open 10 AM to 7 PM Monday through Saturday, and 12 PM to 5 PM on Sunday.";
+    return "We're open 10 AM to 8 PM Monday through Saturday, and 12 PM to 6 PM on Sunday.";
   }
   if (data.status === "WEEKEND") {
     const [saturday, sunday] = data.days;

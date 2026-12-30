@@ -284,7 +284,7 @@ test("gather closed-hours transfer line drops Eastern", async () => {
     { ...baseTurn, transfer: true, text: CONNECTING },
     { options: { transfer: "+13015550100" }, businessNow: CLOSED });
   assert.match(twiml, /closed right now/);
-  assert.match(twiml, /10 AM to 7 PM/);
+  assert.match(twiml, /10 AM to 8 PM/);
   assert.doesNotMatch(twiml, /Eastern/);
   assert.doesNotMatch(twiml, /<Dial /);
 });

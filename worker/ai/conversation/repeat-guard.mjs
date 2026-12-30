@@ -33,6 +33,10 @@ export function isNearIdenticalResponse(previous, response) {
   return similarity >= 0.9;
 }
 
+export function wantsRepeat(message) {
+  return /^(?:(?:can you|could you|please) )?(?:repeat that|say that again|repeat the address)(?: please)?$/.test(normalize(message));
+}
+
 function channelFrom(context) {
   if (context.orderChannel === "pickup" || context.orderChannel === "shipping") {
     return context.orderChannel;
@@ -47,6 +51,7 @@ function channelFrom(context) {
 // case it returns a short alternative that is not itself a repeat of
 // `previous`. Context: { message, orderChannel }.
 export function guardRepeatedResponse(previous, response, context = {}) {
+  if (wantsRepeat(context.message)) return response;
   if (!response || !isNearIdenticalResponse(previous, response)) {
     return response;
   }
