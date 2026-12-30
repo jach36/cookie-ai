@@ -30,7 +30,7 @@ export function buildRelayUrl(publicBaseUrl) {
 
 const TTS_PROVIDERS = new Set(["Google", "Amazon", "ElevenLabs"]);
 
-export function buildConversationRelayTwiml(env) {
+export function buildConversationRelayTwiml(env, forwardedFrom) {
   const relayUrl = buildRelayUrl(
     env.PUBLIC_BASE_URL
   );
@@ -69,9 +69,14 @@ export function buildConversationRelayTwiml(env) {
       )}" method="POST"`
     : "";
 
+  const googleVoice = env.GOOGLE_VOICE_NUMBER?.trim();
+  const delayPickup = /^\+[1-9]\d{1,14}$/.test(googleVoice) && forwardedFrom === googleVoice;
+
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<Response>",
+    // Twilio keeps ringing only when Pause is the first verb.
+    ...(delayPickup ? ['  <Pause length="5" />'] : []),
     `  <Connect${connectAttributes}>`,
     `    <ConversationRelay ${attributes.join(" ")} />`,
     "  </Connect>",
@@ -79,9 +84,9 @@ export function buildConversationRelayTwiml(env) {
   ].join("\n");
 }
 
-export function createRelayResponse(env) {
+export function createRelayResponse(env, forwardedFrom) {
   return new Response(
-    buildConversationRelayTwiml(env),
+    buildConversationRelayTwiml(env, forwardedFrom),
     {
       status: 200,
       headers: {

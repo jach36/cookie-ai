@@ -131,3 +131,7 @@ To test locally run `node --test tests/conversation-memory.test.mjs tests/humanl
 Set the Cookie Worker runtime variable `LIVE_COUNTER_ENABLED` to `false` to pause new stock checks. Use `true` or remove the variable to resume. Locally, use the same key in `.dev.vars`. The default is on.
 
 While paused, the staff screen shows "Live counter paused" and continues polling so it can resume automatically. Counter submissions are blocked and Cookie skips saved counts and employee checks. Other requests, including prices, hours and direct checkout, still work. Existing requests may time out, so pause between calls when possible. This switch does not clear inventory or disable the phone line.
+
+### Google Voice forwarding
+
+Set `GOOGLE_VOICE_NUMBER` in the Worker runtime to the full forwarding number in E.164 format (for example, `+12025550123`). ConversationRelay waits five seconds before answering when Twilio sends that exact `ForwardedFrom` value. Direct calls and calls missing forwarding metadata answer immediately. Remove the variable to disable the delay.

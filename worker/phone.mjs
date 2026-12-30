@@ -76,7 +76,7 @@ export async function route(req,env,ctx){
     await clean();
     await expireRequests(db, now);
     if (env.VOICE_ENGINE?.trim().toLowerCase() === "conversationrelay") {
-      return createRelayResponse(env);
+      return createRelayResponse(env, data.get("ForwardedFrom"));
     }
   }
   const simulated = unsignedDemo && env.SIMULATION_TIME ? Date.parse(env.SIMULATION_TIME) : NaN;
