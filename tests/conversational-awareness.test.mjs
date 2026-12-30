@@ -30,7 +30,7 @@ test("a request to repeat is distinct from a request for more detail",async()=>{
   const {ask}=session();
   const first=await ask("What's your address?");
   assert.equal((await ask("Could you repeat that?")).response,first.response);
-  assert.match((await ask("What time do you close today?")).response,/7/);
+  assert.match((await ask("What time do you close today?")).response,/8/);
   assert.match((await ask("New Year's Day?")).response,/New Year's Day.*confirmed/);
   assert.match((await ask("And on Sunday?")).response,/Sunday/i);
 });
