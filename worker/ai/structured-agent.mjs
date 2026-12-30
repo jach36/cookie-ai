@@ -272,7 +272,7 @@ export async function runStructuredAgent(
   // Cookie turn verbatim, and keep history/lastResponse in sync.
   const priorTasks = conversation.activeTasks ?? [];
   const finish = (result) => {
-    const response = result.detected?.stockRecovery ? result.response : guardRepeatedResponse(
+    const response = result.detected?.stockRecovery || result.detected?.menuOffer || result.detected?.products?.length ? result.response : guardRepeatedResponse(
       conversation.lastResponse, result.response,
       { message, orderChannel: conversation.orderChannel });
     rememberSubject(conversation,result);
@@ -431,6 +431,10 @@ if (!arrival) {
 }
 signal?.throwIfAborted();
 
+  if(env?.RELAY_AGENT==="tools" && detected.intents.some(i=>i.intent==="MENU")) {
+    detected.menuOffer=true;
+    detected.intents=detected.intents.filter(i=>i.intent!=="MENU");
+  }
   const routed = routeIntents(detected, env);
 
   // The earlier staff answer covered a different package. Request confirmation
@@ -447,7 +451,7 @@ signal?.throwIfAborted();
     inventoryNow
   );
 
-const hasKnowledge = Boolean(detected.knowledge?.length);
+const hasKnowledge = Boolean(detected.knowledge?.length || detected.products?.length || detected.menuOffer);
 if (hasKnowledge) conversation.smallTalkCount = 0;
 const isGeneralConversation = !hasKnowledge &&
   detected.intents.length === 1 &&
@@ -579,11 +583,15 @@ if (detected.clarification) {
     delete conversation.repair;
   }
   if (hasKnowledge) {
-    const detail=!detected.intents.length && expandSubject(conversation,message,detected.knowledge);
+    const detail=detected.knowledge?.length && !detected.menuOffer && !detected.products?.length && !detected.intents.length && expandSubject(conversation,message,detected.knowledge);
     if(detail) return finish(detail);
-    const answer = knowledgeReply(detected.knowledge,message);
+    const answer = [knowledgeReply(detected.knowledge ?? [],message),...(detected.products ?? [])].filter(Boolean).join(" ");
     const other = isAssist(response) ? "" : response;
-    response = [answer, other].filter(Boolean).join(" ");
+    const menuAddress="The menu is at Iverson Cookies dot com.";
+    const canOffer=!conversation.offer && !pending && !routed.clarifications.length && !other.endsWith("?");
+    const menu=detected.menuOffer && canOffer ? offerWebsiteLink(conversation,callOptions,"menu") : null;
+    const intro=detected.menuOffer && !menu ? menuAddress : "";
+    response = [answer, intro, other, menu].filter(Boolean).join(" ");
     responseSource = other ? "KNOWLEDGE_AND_TOOLS" : "KNOWLEDGE";
   }
 

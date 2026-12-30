@@ -396,3 +396,17 @@ test("stock recovery uses menu names without a model and keeps unrelated numbers
   assert.equal(c.pendingSpeech,undefined);
   assert.ok(!c.aiQuotaExceeded);
 });
+
+test("tool-mode relay checks a named product, preserves the next request and asks before texting",async()=>{
+  const plans=[[{tool:"searchMenu",query:"cookie cakes"}],[{tool:"offerMenu"}]];
+  const {session,socket}=await relaySession({RELAY_AGENT:"tools",LIVE_AI_PROVIDER:"cloudflare",PICKUP_MODE:"website",LOCAL_DEMO:"true",
+    AI:{async run(){return {response:{labels:plans.shift()}};}}});
+  async function say(voicePrompt){
+    await handleVoiceEvent({type:"prompt",last:true,voicePrompt},session,socket,null);
+    return socket.sent.at(-1).token;
+  }
+  assert.match(await say("Do you carry cookie cakes?"),/can't confirm.*cookie cakes/i);
+  assert.match(await say("Can I see a menu?"),/text.*menu/i);
+  assert.match(await say("No"),/won't text/i);
+  assert.equal(plans.length,0);
+});

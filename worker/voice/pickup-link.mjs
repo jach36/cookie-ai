@@ -53,7 +53,7 @@ export function offerWebsiteLink(conversation, options, channel = "pickup") {
 }
 
 const channelLinkText = channel =>
-  channel === "pickup"
+  channel === "menu" ? "Iverson Cookies menu: https://iversoncookies.com/#shop Reply STOP to opt out." : channel === "pickup"
     ? "Iverson Cookies pickup: https://iversoncookies.com/?mode=pickup#shop Reply STOP to opt out."
     : channel === "shipping"
       ? "Iverson Cookies shipping: https://iversoncookies.com/?mode=ship#shop Reply STOP to opt out."
@@ -259,6 +259,7 @@ async function sendSms({env, from}, body) {
       `SMS request failed: HTTP ${sms.status}` +
       (smsResult.code ? ` Twilio ${smsResult.code}` : ""));
   }
+  if (body === channelLinkText("menu")) return "I've requested a text with the menu link.";
   if (body === websiteText) return "I've requested a text with the website link.";
   if (body === channelLinkText("pickup")) return "I've requested a text with the pickup link.";
   if (body === channelLinkText("shipping")) return "I've requested a text with the shipping link.";

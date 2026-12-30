@@ -33,10 +33,12 @@ function fakeDb() {
             for (const [id, r] of rows) if (r.started_at < this.args[0]) rows.delete(id);
             return { meta: { changes: 1 } };
           }
-          if (sql.startsWith("UPDATE conversations SET label")) {
-            const r = rows.get(this.args[4]);
+          if (sql.startsWith("UPDATE conversations SET flags_json=json_set") && sql.includes("label = ?")) {
+            const r = rows.get(this.args[5]);
             if (!r) return { meta: { changes: 0 } };
-            [r.label, r.failure_tag, r.expected_response, r.reviewed_at] = this.args;
+            const [approvedIntent,...values]=this.args;
+            r.flags_json=JSON.stringify({...JSON.parse(r.flags_json),approvedIntent});
+            [r.label, r.failure_tag, r.expected_response, r.reviewed_at] = values;
             return { meta: { changes: 1 } };
           }
           if (sql.includes("transfer_no_answer")) {

@@ -230,7 +230,7 @@ async function handlePrompt(event, session, socket, db) {
     session.conversation.history.push({customer:message,assistant:null,timestamp:Date.now()});
     trimHistory(session.conversation);
 
-    const runAgent = session.env?.RELAY_AGENT === "hybrid" ? runHybridAgent : runStructuredAgent;
+    const runAgent = ["hybrid","tools"].includes(session.env?.RELAY_AGENT) ? runHybridAgent : runStructuredAgent;
     const result = await runAgent(
         message,
         {

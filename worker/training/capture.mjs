@@ -1,3 +1,4 @@
+import { indexCall } from "./rag.mjs";
 import { reviewCall, stageSQL } from "./review.mjs";
 
 // Call/SMS transcript capture + training-loop classification.
@@ -217,17 +218,26 @@ export async function getConversation(db, id) {
   }
 }
 
-export async function labelConversation(db, id, { label, failureTag, expectedResponse } = {}) {
+export async function labelConversation(db, id, { label, failureTag, expectedResponse, approveIntent } = {}, env={}) {
   if (!db || !id) return false;
   if (label != null && !["good", "bad"].includes(label)) return false;
   if (failureTag != null && !FAILURE_TAGS.includes(failureTag)) return false;
   try {
+    const approve=label==="good" && approveIntent===true;
+    const record=approve ? await getConversation(db,id) : null;
+    if(approve && record?.flags.aiReview?.stage!=="training") return false;
     const result = await db.prepare(
-      "UPDATE conversations SET label = ?, failure_tag = ?, " +
+      "UPDATE conversations SET flags_json=json_set(flags_json,'$.approvedIntent',?), label = ?, failure_tag = ?, " +
       "expected_response = ?, reviewed_at = ? WHERE id = ?"
-    ).bind(label ?? null, failureTag ?? null,
+    ).bind(approve ? 1 : 0, label ?? null, failureTag ?? null,
            expectedResponse?.slice(0, 2000) ?? null, Date.now(), id).run();
-    return (result?.meta?.changes ?? 1) > 0;
+    if(!result?.meta?.changes) return false;
+    if(approve) {
+      const status=await indexCall(db,record,record.flags.aiReview,env);
+      await db.prepare("UPDATE conversations SET flags_json=json_set(flags_json,'$.aiReview.retrieval',?) WHERE id=? AND label='good' AND json_extract(flags_json,'$.approvedIntent')=1")
+        .bind(status,id).run();
+    }
+    return true;
   } catch (error) {
     console.error("Conversation label failed:", error.message);
     return false;
@@ -251,6 +261,7 @@ export async function exportTestCases(db) {
       return {
         id: record.id, channel: record.channel,
         input: lastCaller, expected: record.expectedResponse,
+        proposedScenario: ai?.scenario, suggestedReply: ai?.suggestedReply,
         tag: record.failureTag ?? ai?.tag, outcome: record.outcome,
         sentiment: record.sentiment, topics: record.topics,
         transcript: record.transcript,

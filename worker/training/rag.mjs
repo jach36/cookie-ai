@@ -1,7 +1,7 @@
 import { knowledgeLabels } from "../ai/knowledge.mjs";
 
 const model = "@cf/baai/bge-small-en-v1.5";
-const allowed = new Set(["CHECK_INVENTORY","BUSINESS_HOURS","MENU","PRICING", ...knowledgeLabels]);
+const allowed = new Set(["PRODUCT_LOOKUP","CHECK_INVENTORY","BUSINESS_HOURS","MENU","PRICING", ...knowledgeLabels]);
 const lifetime = 90 * 24 * 60 * 60 * 1000;
 
 function eligible(text) {
@@ -35,10 +35,10 @@ export async function indexCall(db,record,review,env) {
   if (!env?.AI?.run || env.POST_CALL_REVIEW==="false") return "disabled";
   try {
     const vector=await bounded(embed(env.AI,text),5000);
-    const saved=await db.prepare(`INSERT OR IGNORE INTO intent_examples
+    const saved=await db.prepare(`INSERT OR REPLACE INTO intent_examples
       (conversation_id,intent,model,vector,indexed_at)
       SELECT id,?,?,?,? FROM conversations
-      WHERE id=? AND channel='voice' AND outcome='answered' AND label IS NULL AND started_at>?`)
+      WHERE id=? AND channel='voice' AND outcome='answered' AND label='good' AND json_extract(flags_json,'$.approvedIntent')=1 AND started_at>?`)
       .bind(review.intent,model,btoa(String.fromCharCode(...new Uint8Array(Float32Array.from(vector).buffer))),Date.now(),record.id,Date.now()-lifetime).run();
     return saved.meta?.changes ? "indexed" : "excluded";
   } catch { return "unavailable"; }
@@ -48,7 +48,7 @@ async function nearest(db,ai,text,deadline) {
   const {results}=await db.prepare(`SELECT e.vector,e.intent FROM intent_examples e
     JOIN conversations c ON e.conversation_id=c.id
     WHERE e.model=? AND c.started_at>? AND c.outcome='answered'
-      AND (c.label IS NULL OR c.label='good')
+      AND c.label='good' AND json_extract(c.flags_json,'$.approvedIntent')=1
       AND json_extract(c.flags_json,'$.aiReview.stage')='training'
     ORDER BY e.indexed_at DESC LIMIT 200`).bind(model,Date.now()-lifetime).all();
   if (!results.length || Date.now()>=deadline) return "";
