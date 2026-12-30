@@ -1,3 +1,4 @@
+import { redact, sendForReview } from "./review-webhook.mjs";
 import { knowledgeLabels } from "../ai/knowledge.mjs";
 import { createProvider } from "../ai/providers/provider.mjs";
 import { intents } from "../ai/intent/schema.mjs";
@@ -30,10 +31,6 @@ const system = [
   "Example failure: a named product question answered with an unrelated flavor list. Looking up a product or admitting uncertainty is appropriate.",
   "confidence is a probability from 0 to 1."
 ].join(" ");
-
-function redact(text) {
-  return text.replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[\s().-]*){7,}/gi,"[redacted]");
-}
 
 async function classify(record,env) {
   const {transcript,flags,outcome,sentiment}=record;
@@ -78,7 +75,8 @@ async function classify(record,env) {
 
 // Store bounded classification fields and staff-only proposals. Staff labels always take precedence.
 export async function reviewCall(db,record,env) {
-  const result=await classify(record,env).catch(()=>({stage:"review",reason:"AI unavailable"}));
+  const bot=env.REVIEW_AI_PROVIDER?.trim().toLowerCase()==="grok-bot";
+  const result=await (bot ? sendForReview(env,record,db) : classify(record,env)).catch(()=>({stage:"review",reason:"AI unavailable"}));
   if (result.stage==="training") result.retrieval="pending";
   try {
     await db.prepare("UPDATE conversations SET flags_json=json_set(flags_json,'$.aiReview',json(?)) WHERE id=? AND label IS NULL")

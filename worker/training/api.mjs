@@ -1,3 +1,4 @@
+import { decisions } from "./decisions.mjs";
 // Training-loop review API + page. Same auth guard as the counter:
 // allowlisted staff via OpenAI Sites headers or verified Cloudflare
 // Access JWT (see worker/auth/staff.mjs). Unauthenticated requests
@@ -7,7 +8,7 @@ import {
 } from "./capture.mjs";
 import { trainingExamples } from "./review.mjs";
 import { reviewerMetrics } from "./metrics.mjs";
-import { isStaff } from "../auth/staff.mjs";
+import { staffEmail, isStaff } from "../auth/staff.mjs";
 
 export { isStaff };
 
@@ -41,7 +42,7 @@ async function reviewPage(request, env, db) {
       ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
       ${r.flags.aiReview ? `<p>AI review &middot; <strong>${escapeHtml(r.flags.aiReview.stage)}</strong>
         ${escapeHtml([r.flags.aiReview.intent, r.flags.aiReview.tag !== "none" && r.flags.aiReview.tag,
-          r.flags.aiReview.reason, r.flags.approvedIntent ? r.flags.aiReview.retrieval : r.flags.aiReview.stage==="training" && "not approved", r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
+          r.flags.aiReview.reason, r.flags.aiReview.reviewId, r.flags.approvedIntent ? r.flags.aiReview.retrieval : r.flags.aiReview.stage==="training" && "not approved", r.flags.aiReview.confidence != null && Math.round(r.flags.aiReview.confidence*100)+"% confidence"].filter(Boolean).join(" / "))}
         ${r.label ? "(staff decision overrides AI)" : ""}</p>` : ""}
       ${r.flags.aiReview ? [r.flags.aiReview.lesson,r.flags.aiReview.suggestedReply,r.flags.aiReview.scenario].map((text,i)=>text ? "<p><strong>"+["Lesson","Proposed reply","Test question"][i]+"</strong> "+escapeHtml(text)+"</p>" : "").join("") : ""}
       <pre>${escapeHtml(r.transcript.map((t,i) =>
@@ -67,7 +68,7 @@ async function reviewPage(request, env, db) {
 article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px 18px;margin:14px 0}
 pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
 a{color:#9a5b14}</style></head><body>
-<h1>Cookie training review</h1>
+<h1>Cookie training review</h1><a href="/training/reviews">External reviews and lesson approvals</a>
 <p>Review queues &middot; <a href="/training?stage=training">Training candidates</a> &middot;
 <a href="/training?stage=regression">Regression cases</a> &middot;
 <a href="/training?stage=review">Needs review</a> &middot;
@@ -106,6 +107,10 @@ document.querySelectorAll("form[data-id]").forEach(f => {
 export async function handleTraining(request, env, db) {
   const url = new URL(request.url);
   const path = url.pathname;
+  if(path==="/training/reviews") {
+    const email=await staffEmail(request,env);
+    return email ? decisions(request,db,email,env) : new Response("Unavailable",{status:404});
+  }
   if (path !== "/training" && !path.startsWith("/api/conversations")) return null;
   if (!(await isStaff(request, env))) return new Response("Unavailable", { status: 404 });
 

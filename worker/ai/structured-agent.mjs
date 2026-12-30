@@ -1,3 +1,4 @@
+import { approvedGuidance } from "../training/decisions.mjs";
 import { contextualReply, expandSubject, rememberSubject } from "./conversation/awareness.mjs";
 import { recoverStock } from "./intent/stock-recovery.mjs";
 import { retrieveHint } from "../training/rag.mjs";
@@ -252,6 +253,7 @@ export async function runStructuredAgent(
 ) {
   const start = performance.now();
   const ai = createProvider(env, {model, baseUrl});
+  if(env?.REVIEW_LESSONS_ENABLED==="true") ai.guidance=text=>approvedGuidance(db,text);
   ai.retrieveHint = text => conversation.aiQuotaExceeded ? "" : retrieveHint(db,env,text);
   if(ai.name==="cloudflare"){
     const generate=ai.generate;

@@ -15,6 +15,7 @@ function setup() {
   sql.exec(readFileSync("drizzle/0005_call_training_loop.sql","utf8"));
   sql.exec(readFileSync("drizzle/0000_shiny_dormammu.sql","utf8"));
   sql.exec(readFileSync("drizzle/0006_intent_examples.sql","utf8"));
+  sql.exec(readFileSync("drizzle/0007_review_requests.sql","utf8"));
   const db = {prepare:q=>({all:()=>({results:sql.prepare(q).all()}),bind:(...args)=>({
     run:()=>({meta:sql.prepare(q).run(...args)}),
     first:()=>sql.prepare(q).get(...args),
@@ -224,4 +225,60 @@ test("a failing Grok review uses only the configured fallback and keeps suggesti
   assert.equal(item.suggestedReply,result.suggestedReply);
   assert.equal((await getConversation(db,"CA1")).flags.aiReview.provider,"cloudflare");
   assert.equal(await labelConversation(db,"CA1",{label:"good",approveIntent:true},env),false);
+});
+
+const routine={
+  REVIEW_AI_PROVIDER:"grok-bot",REVIEW_WEBHOOK_ENABLED:"true",
+  REVIEW_WEBHOOK_URL:"https://api2.cursor.sh/automations/webhook/11111111-1111-4111-9111-111111111111",
+  REVIEW_WEBHOOK_SECRET:"test-only"
+};
+
+test("a saved voice call triggers one masked bot review, never automatic approval",async t=>{
+  const {db,env,call,run,prompts}=setup();
+  Object.assign(env,routine);
+  call.transcript[0].text+=" test@example.com (202) 555-0100 https://example.org/private";
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response("accepted"));
+  await run();
+  await run();
+  assert.equal(sent.mock.callCount(),1);
+  const [url,options]=sent.mock.calls[0].arguments;
+  assert.equal(url,routine.REVIEW_WEBHOOK_URL);
+  assert.equal(options.headers.Authorization,"Bearer test-only");
+  assert.equal(options.redirect,"error");
+  assert.doesNotMatch(options.body,/example|555|CA1|test-only/);
+  const payload=JSON.parse(options.body);
+  assert.deepEqual(payload.turns.map(t=>t.speaker),["customer","cookie","customer","cookie"]);
+  assert.match(payload.turns[0].text,/When are you closing/);
+  const review=(await getConversation(db,call.id)).flags.aiReview;
+  assert.equal(review.delivery,"accepted");
+  assert.equal(review.reviewId,payload.conversationId);
+  assert.equal(review.stage,"review");
+  assert.equal(prompts.length,0);
+  assert.deepEqual(await trainingExamples(db),[]);
+});
+
+test("routine is opt-in and cannot forward secrets to an unrelated host",async t=>{
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response());
+  for(const change of [{REVIEW_WEBHOOK_ENABLED:"false"},{REVIEW_WEBHOOK_SECRET:""},
+    {REVIEW_WEBHOOK_URL:"https://api2.cursor.sh.invalid/automations/webhook/123"},
+    {POST_CALL_REVIEW:"false"},{channel:"sms"},{empty:true}]){
+    const {env,call,run,prompts}=setup();
+    Object.assign(env,routine,change);
+    if(change.channel) call.channel=change.channel;
+    if(change.empty) call.transcript=[];
+    await run();
+    assert.equal(prompts.length,0);
+  }
+  assert.equal(sent.mock.callCount(),0);
+});
+
+test("routine failures stay in the manual queue without storing upstream errors",async t=>{
+  const {db,env,call,run}=setup();
+  Object.assign(env,routine);
+  t.mock.method(globalThis,"fetch",async()=>new Response("private error",{status:401}));
+  await run();
+  const review=(await getConversation(db,call.id)).flags.aiReview;
+  assert.equal(review.delivery,"failed");
+  assert.equal(review.stage,"review");
+  assert.doesNotMatch(JSON.stringify(review),/private error/);
 });
