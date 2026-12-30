@@ -12,6 +12,11 @@
   "facts": [
     {
       "id": "location",
+      "followup": {
+        "id": "landmarks",
+        "question": "Which entrance or store are you near?",
+        "cues": ["lost", "entrance", "inside", "find you", "find the shop"]
+      },
       "topics": [
         "address",
         "located",
@@ -316,8 +321,10 @@
     },
     {
       "id": "treats",
+      "products": {"brownies": "Mini brownies", "strawberry shortcake": "Strawberry shortcake cookies", "m and m": "M and M cookies"},
       "topics": [
         "brownies",
+        "m and m",
         "strawberry shortcake",
         "m and m cookies"
       ],

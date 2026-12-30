@@ -93,12 +93,12 @@ export async function runHybridAgent(message,options={}) {
     }
   };
   let result;
-  const repeatLast=trial.lastResponse && /^(?:(?:please|can you|could you) )?repeat that(?: please)?[.!? ]*$/i.test(message.trim());
-  if(repeatLast || (isRecap(message) && !newTopic.test(message) && !trial.pendingCheckout && !wantsToEndCall(message))){
+  if(isRecap(message) && !newTopic.test(message) && !trial.pendingCheckout && !wantsToEndCall(message)){
     path="recap";
-    result={message,response:repeatLast ? trial.lastResponse : recapText(trial),source:"CONTEXT",responseSource:"RECAP",
+    result={message,response:recapText(trial),source:"CONTEXT",responseSource:"RECAP",
       boundaryState:"NORMAL",detected:{intents:[],controls:["RECAP"]},
       routed:{actions:[],clarifications:[],inventoryRequests:[]},executed:{results:[]}};
+    trial.subject=null;
     updateConversation(trial,result);
   } else {
     result=await runStructuredAgent(message,{...options,conversation:trial,now,planTurn});

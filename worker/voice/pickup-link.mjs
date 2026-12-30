@@ -306,7 +306,9 @@ export async function answerOffer(conversation, message, options) {
     if (offer.mode === "demo") {
       return {response:"In this demo, no text was sent and nothing was reserved."};
     }
-    return {response: await sendCheckoutLink(conversation, offer, options)};
+    const previous=conversation.lastCheckout;
+    const response=await sendCheckoutLink(conversation,offer,options);
+    return {response,linkSent:!!conversation.lastCheckout && conversation.lastCheckout!==previous};
   }
   if (offer.kind === "website") {
     // Caller repeats their channel ("Pickup.") instead of yes/no:
@@ -327,7 +329,7 @@ export async function answerOffer(conversation, message, options) {
       return {response:"The website is Iverson Cookies dot com."};
     if (offer.mode === "demo") return {response:"In this demo, no text was sent. The link is Iverson Cookies dot com."};
     if (options.mode !== "live") return {response:websiteFailure};
-    try { return {response:await sendSms(options, channelLinkText(offer.channel))}; }
+    try { return {response:await sendSms(options, channelLinkText(offer.channel)), linkSent:true}; }
     catch (error) {
       console.error("Website link SMS failed", error?.message);
       return {response:websiteFailure};

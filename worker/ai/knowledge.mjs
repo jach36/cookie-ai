@@ -1,6 +1,6 @@
 import handbook from "../business/knowledge.json" with { type: "json" };
 
-const normalize = text => text.toLowerCase().replaceAll("\u2019", "'").replace(/[^a-z0-9']+/g, " ").trim();
+const normalize = text => text.toLowerCase().replace(/\bm\s*&\s*m\b/g,"m and m").replaceAll("\u2019", "'").replace(/[^a-z0-9']+/g, " ").trim();
 const facts = handbook.facts.map(fact => ({ ...fact, label: "FAQ_" + fact.id }));
 export const knowledgeLabels = facts.map(fact => fact.label);
 export const knowledgePrompt = facts.map(fact => fact.label + ": " + fact.answer).join("\n");
@@ -38,7 +38,14 @@ export function matchKnowledge(message) {
   return best.label;
 }
 
-export function knowledgeReply(labels) {
+export function followupFact(label) {
+  const fact=facts.find(item=>item.label===label);
+  if (!fact) return null;
+  const next=fact.followup ? "FAQ_"+fact.followup.id : label+"_detail";
+  return knowledgeLabels.includes(next) ? {...fact.followup,label:next} : null;
+}
+
+export function knowledgeReply(labels,message="") {
   const unique = [...new Set(labels)];
   // A detail answer already covers its short base answer; speaking
   // both would list the same ground twice.
@@ -50,6 +57,11 @@ export function knowledgeReply(labels) {
       /_(?:detail|price|notice|sizes|shipping_price)$/.test(label))
     .map(label => {
     if (label === "SAFETY") return "Several cookies contain nuts. I can't verify ingredients or cross-contact. Please check with the bakery staff before eating any cookies.";
+    const products=facts.find(f=>f.label===label)?.products;
+    if(products){
+      const mentioned=Object.entries(products).filter(([key])=>normalize(message).includes(key));
+      if(mentioned.length===1) return mentioned[0][1]+" are listed on the website. I can't confirm today's stock.";
+    }
     return lookupKnowledge(label) ?? "I don't have confirmed information on that. I'd check with the bakery team.";
   }).join(" ");
 }
