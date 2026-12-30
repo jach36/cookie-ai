@@ -125,3 +125,9 @@ Embedding requests add AI usage for eligible calls and ambiguous turns. Enable f
 The structured voice agent keeps a per-call history and tracks open work, completed requests, pending questions, order channel, offers and arrival context. The classifier, clarification prompts and model-generated small talk receive the current call's prior exchanges. Rule-based fast paths still avoid a model request. Ordinary calls retain their full dialogue. For long calls, the oldest exchanges drop out after approximately 16,000 characters and up to 32 recently completed tasks remain available. This is separate from post-call transcript storage and retrieval.
 
 To test locally run `node --test tests/conversation-memory.test.mjs tests/humanlike-structure.test.mjs`. On a test call ask how many cookies come in a $20 bag, follow up with "What about $25?", then say "Okay. Thank you. Goodbye." Expected quantities are 28 and 35 regular cookies. A separate test is to ask about sugar cookies, ask about closing time when Cookie requests a quantity, then say "Seven please." Cookie should retain Snickerdoodles as the requested flavor.
+
+## Live staff counter
+
+Set the Cookie Worker runtime variable `LIVE_COUNTER_ENABLED` to `false` to pause new stock checks. Use `true` or remove the variable to resume. Locally, use the same key in `.dev.vars`. The default is on.
+
+While paused, the staff screen shows "Live counter paused" and continues polling so it can resume automatically. Counter submissions are blocked and Cookie skips saved counts and employee checks. Other requests, including prices, hours and direct checkout, still work. Existing requests may time out, so pause between calls when possible. This switch does not clear inventory or disable the phone line.

@@ -1,3 +1,4 @@
+import { liveCounterEnabled } from "./inventory/live-counter.mjs";
 import { callOptions } from "./voice/pickup-link.mjs";
 import { handleGather } from "./voice/gather.mjs";
 import { expireRequests } from "./inventory/requests/repository.mjs";
@@ -16,6 +17,9 @@ export async function route(req,env,ctx){
  if(u.pathname==='/practice')return staff?(await import('./browser-voice.mjs')).browserVoice(req,env):reject()
  if(u.pathname==='/counter'){
   if(!staff)return reject()
+  if(!liveCounterEnabled(env)){
+   return Response.json([],{status:req.method==='GET'?200:503,headers:{'Cache-Control':'no-store','X-Counter-Status':'paused'}})
+  }
   if(req.method==='POST'){
    if(req.headers.get('origin')!==u.origin||req.headers.get('content-type')!=='application/json')return reject()
    const input=await req.json().catch(()=>null)

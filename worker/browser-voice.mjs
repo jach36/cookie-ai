@@ -132,6 +132,7 @@ export async function browserVoice(req, env, data = null) {
         );
 
         result = await runAgent(text, {
+          env,
           conversation: state.conversation,
           db
         });
@@ -141,7 +142,8 @@ export async function browserVoice(req, env, data = null) {
           text,
           new Date(),
           state.conversation,
-          db
+          db,
+          env
         );
       }
 

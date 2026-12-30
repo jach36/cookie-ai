@@ -1,3 +1,4 @@
+import { counterPausedReply } from "../../inventory/live-counter.mjs";
 import { nextAssist } from "./recovery.mjs";
 import {
   PHRASES,
@@ -360,6 +361,9 @@ export function generateConversationResponse(
         break;
       default:
         responses.push(ERROR_LINE);
+        break;
+      case "COUNTER_PAUSED":
+        responses.push(counterPausedReply);
         break;
       case "CHECK_STOCK":
         responses.push(

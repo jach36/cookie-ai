@@ -16,7 +16,8 @@ export async function processMessage(
   message,
   now = new Date(),
   conversation = createConversation(),
-  db = null
+  db = null,
+  env = {}
 ) {
   const start = performance.now();
   const history = formatConversationHistory(conversation);
@@ -33,7 +34,7 @@ export async function processMessage(
         undefined,
         history
     );
-  const routed = routeIntents(detected);
+  const routed = routeIntents(detected, env);
 
   const executed = await executeTools(routed, now, db, conversation.callId);
 

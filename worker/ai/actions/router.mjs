@@ -2,7 +2,9 @@ import {
   validateInventoryRequest
 } from "../../business/validation.mjs";
 
-export function routeIntents(result) {
+import { liveCounterEnabled } from "../../inventory/live-counter.mjs";
+
+export function routeIntents(result, env) {
   const actions = [];
   const inventoryRequests = [];
   const clarifications = [];
@@ -12,6 +14,10 @@ export function routeIntents(result) {
     switch (item.intent) {
 
       case "CHECK_INVENTORY": {
+        if (!liveCounterEnabled(env)) {
+          if (!actions.some(a=>a.type==="COUNTER_PAUSED")) actions.push({type:"COUNTER_PAUSED"});
+          break;
+        }
         if (!item.flavor) {
           clarifications.push({
             type: "ASK_FLAVOR",

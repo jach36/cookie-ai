@@ -53,6 +53,9 @@ export async function executeAction(action, now = new Date(), db = null, callId 
       };
     }
 
+    case "COUNTER_PAUSED":
+      return {type:action.type, success:false};
+
     case "CHECK_STOCK": {
       const business = getBusinessStatus(now);
 

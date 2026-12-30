@@ -52,13 +52,13 @@ function transcript(conversation, message) {
 
 export async function runAgent(message, {
   conversation = createConversation(), db = null, now = new Date(),
-  complete = chat, model, baseUrl, timeoutMs = 32000,
+  env, complete = chat, model, baseUrl, timeoutMs = 32000,
 } = {}) {
   const started = performance.now();
   const signal = AbortSignal.timeout(timeoutMs);
   const turn = prepareTurn(message, conversation);
   const hints = turn.hints;
-  const context = { db, now, callId: conversation.callId };
+  const context = { db, now, env, callId: conversation.callId };
   const trace = [], facts = [], pending = new Map(), seen = new Set(), counts = new Map();
   const pendingFacts = new Set();
   let attempted = 0;

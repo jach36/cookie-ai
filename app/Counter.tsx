@@ -89,6 +89,13 @@ export default function Counter() {
         ...(answer && { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(answer) }),
       })
       if (n !== revision.current) return
+      if (response.headers.get('X-Counter-Status') === 'paused') {
+        setCards([])
+        seen.current.clear()
+        setNotice('')
+        setMessage('Live counter paused')
+        return
+      }
       if (response.status === 409) {
         setNotice('The request changed. Review the updated counts.')
         setCards([])
@@ -125,6 +132,8 @@ export default function Counter() {
     void poll()
     return () => { active = false; clearTimeout(timer) }
   }, [sync])
+
+  if (message === 'Live counter paused') return <p role="status">{message}</p>
 
   return <>
     <div className="toolbar">

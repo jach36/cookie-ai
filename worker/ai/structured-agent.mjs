@@ -427,7 +427,7 @@ if (!arrival) {
 }
 signal?.throwIfAborted();
 
-  const routed = routeIntents(detected);
+  const routed = routeIntents(detected, env);
 
   // The earlier staff answer covered a different package. Request confirmation
   // for the new quantity even if the cache would satisfy a casual stock check.

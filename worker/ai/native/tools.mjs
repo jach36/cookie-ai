@@ -1,3 +1,4 @@
+import { liveCounterEnabled, counterPausedReply } from "../../inventory/live-counter.mjs";
 import { z } from "zod";
 import { MENU, PRICING } from "../../business/menu.mjs";
 import { validateFlavor, validateDollarAmount } from "../../business/validation.mjs";
@@ -84,7 +85,8 @@ export function parseCall(call) {
   return { name, args: parsed.data };
 }
 
-export async function readTool({ name, args }, { now, db }) {
+export async function readTool({ name, args }, { now, db, env }) {
+  if (name === "checkInventory" && !liveCounterEnabled(env)) return {fact:counterPausedReply};
   const actions = {
     getBusinessHours: { type: "GET_HOURS", day: args.day ?? "today" },
     getMenu: { type: "GET_MENU" },
@@ -107,7 +109,7 @@ export async function readTool({ name, args }, { now, db }) {
 }
 
 export async function requestStaff(context, pending) {
-  if (!context.db || !context.callId || !pending.length) throw new Error("No pending check");
+  if (!liveCounterEnabled(context.env) || !context.db || !context.callId || !pending.length) throw new Error("No pending check");
   return enqueueRequest(context.db, {
     callId: context.callId, items: pending, now: context.now.getTime(),
   });
