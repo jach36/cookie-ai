@@ -1,3 +1,4 @@
+import { renderReviews } from "./review-page.mjs";
 import { captureConversation } from "./capture.mjs";
 import { containsCustomerSpecificDetail } from "./review-schema.mjs";
 
@@ -5,7 +6,6 @@ const tables=new Map([
   ["review","call_reviews"],["issues","review_issues"],["lessons","review_lessons"],
   ["regressionTests","review_regression_tests"],["suggestedResponses","review_suggested_responses"]
 ]);
-const escape=value=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const headers={"Cache-Control":"no-store"};
 
 export async function decisions(request,db,email,env) {
@@ -39,6 +39,8 @@ export async function decisions(request,db,email,env) {
       "review_pk IN (SELECT id FROM call_reviews WHERE superseded_by IS NULL AND status!='rejected')";
     const result=await db.prepare("UPDATE "+table+" SET "+set+" WHERE id=? AND "+guard).bind(...args,id).run();
     if(!result.meta.changes) return new Response("Review unavailable",{status:409});
+    url.searchParams.set("saved",id);
+    url.hash="item-"+id;
     return Response.redirect(url.href,303);
   }
   if(request.method!=="GET") return new Response(null,{status:405});
@@ -50,38 +52,23 @@ export async function decisions(request,db,email,env) {
       expectedBehaviors:JSON.parse(t.expected_behaviors_json),failureClass:t.failure_class})),{headers});
   }
   const offset=Math.max(0,Number.parseInt(url.searchParams.get("offset"),10)||0);
-  const {results}=await db.prepare(`SELECT r.*,c.transcript_json FROM call_reviews r JOIN conversations c ON c.id=r.conversation_id
+  const {results}=await db.prepare(`SELECT r.*,c.transcript_json,c.started_at FROM call_reviews r JOIN conversations c ON c.id=r.conversation_id
     WHERE superseded_by IS NULL ORDER BY received_at DESC LIMIT 5 OFFSET ?`).bind(offset).all();
-  const form=(kind,row)=>`<form method="post"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${escape(row.id)}">
-    ${kind==="lessons" ? '<textarea name="guidance" maxlength="280">'+escape(row.guidance)+'</textarea>' : ""}
-    <strong>${escape(row.status)}</strong> <button name="status" value="approved">Approve</button>
-    <button name="status" value="rejected">Reject</button></form>`;
-  let html=`<!doctype html><meta charset="utf-8"><title>Cookie reviews</title><style>body{max-width:850px;margin:auto;padding:1rem;font:16px system-ui}article{border-top:2px solid;padding:1em}pre{white-space:pre-wrap;overflow-wrap:anywhere}textarea{width:100%;height:5em}button{padding:.6rem;margin:.4rem}</style>
-    <a href="/training">Training</a> · <a href="?export=1">Approved test cases</a>
-    <h1>Call reviews</h1>Approve a review and each lesson or test separately. Rejecting a review retires it. Only approved guidance can influence tool selection.`;
-  if(env.REVIEW_SAMPLE_ENABLED==="true") html+='<form method="post"><button name="kind" value="sample">Send one fictional graduation call to Grok Bot</button></form>';
   const stats=await db.prepare(`SELECT reviewer_provider,reviewer_model,verdict,count(*) AS calls,
     round(avg(json_extract(scores_json,'$.naturalness.score')),2) AS naturalness
     FROM call_reviews WHERE superseded_by IS NULL AND status='approved'
     AND conversation_id NOT LIKE 'sample-%' GROUP BY reviewer_provider,reviewer_model,verdict LIMIT 30`).all();
-  if(stats.results.length) html+='<details><summary>Approved reviews by model and verdict</summary><pre>'+escape(JSON.stringify(stats.results,null,2))+'</pre></details>';
+  const cards=[];
   for(const row of results) {
+    const groups={};
     const payload=JSON.parse(row.payload_json);
-    const show=x=>"<pre>"+escape(JSON.stringify(x,null,2))+"</pre>";
-    html+="<article><h2>"+(row.conversation_id.startsWith("sample-")?"Synthetic sample · ":"")+escape(row.verdict)+" · "+escape(payload.conversationId)+"</h2>"+
-      show({reviewer:payload.reviewer,confidence:payload.confidence,scores:payload.scores,requests:payload.requests,missingKnowledge:payload.missingKnowledge})+
-      "<details><summary>Original call</summary>"+show(JSON.parse(row.transcript_json))+"</details>";
-    if(row.status==="rejected"){html+="Rejected</article>";continue;}
-    html+=form("review",row);
     for(const [kind,table] of tables) {
-      if(kind==="review" || !payload[kind].length) continue;
-      const children=await db.prepare("SELECT * FROM "+table+" WHERE review_pk=? ORDER BY idx").bind(row.id).all();
-      html+="<h3>"+kind+"</h3>";
-      for(const child of children.results) html+=show(payload[kind][child.idx])+form(kind,child);
+      if(kind==="review" || !payload[kind].length || row.status==="rejected") continue;
+      groups[kind]=(await db.prepare("SELECT * FROM "+table+" WHERE review_pk=? ORDER BY idx").bind(row.id).all()).results;
     }
-    html+="</article>";
+    cards.push({row,groups});
   }
-  html+='<a href="?offset='+Math.max(0,offset-5)+'">Newer</a> · <a href="?offset='+(offset+5)+'">Older</a>';
+  const html=renderReviews(cards,stats.results,offset,env.REVIEW_SAMPLE_ENABLED==="true",url.searchParams.get("saved"));
   return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});
 }
 
