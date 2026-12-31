@@ -1,3 +1,4 @@
+import { knowledgeIndex, questionsForReview, missingKnowledgeTables } from "./bakery-knowledge.mjs";
 import { renderReviews } from "./review-page.mjs";
 import { captureConversation } from "./capture.mjs";
 import { containsCustomerSpecificDetail } from "./review-schema.mjs";
@@ -59,6 +60,9 @@ export async function decisions(request,db,email,env) {
     FROM call_reviews WHERE superseded_by IS NULL AND status='approved'
     AND conversation_id NOT LIKE 'sample-%' GROUP BY reviewer_provider,reviewer_model,verdict LIMIT 30`).all();
   const cards=[];
+  let index;
+  try { index=await knowledgeIndex(db); }
+  catch(err) { if(!missingKnowledgeTables(err)) throw err; }
   for(const row of results) {
     const groups={};
     const payload=JSON.parse(row.payload_json);
@@ -66,7 +70,7 @@ export async function decisions(request,db,email,env) {
       if(kind==="review" || !payload[kind].length || row.status==="rejected") continue;
       groups[kind]=(await db.prepare("SELECT * FROM "+table+" WHERE review_pk=? ORDER BY idx").bind(row.id).all()).results;
     }
-    cards.push({row,groups});
+    cards.push({row,groups,questions:await questionsForReview(db,row,index)});
   }
   const html=renderReviews(cards,stats.results,offset,env.REVIEW_SAMPLE_ENABLED==="true",url.searchParams.get("saved"));
   return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});

@@ -1,3 +1,4 @@
+import { knowledgePage } from "./bakery-knowledge.mjs";
 import { decisions } from "./decisions.mjs";
 // Training-loop review API + page. Same auth guard as the counter:
 // allowlisted staff via OpenAI Sites headers or verified Cloudflare
@@ -68,7 +69,7 @@ async function reviewPage(request, env, db) {
 article{background:#fff;border:1px solid #ead9c2;border-radius:12px;padding:14px 18px;margin:14px 0}
 pre{white-space:pre-wrap;background:#fdf3e3;padding:10px;border-radius:8px}
 a{color:#9a5b14}</style></head><body>
-<h1>Cookie training review</h1><a href="/training/reviews">External reviews and lesson approvals</a>
+<h1>Cookie training review</h1><a href="/training/reviews">External reviews and lesson approvals</a> &middot; <a href="/training/reviews?tab=knowledge">Knowledge Base</a>
 <p>Review queues &middot; <a href="/training?stage=training">Training candidates</a> &middot;
 <a href="/training?stage=regression">Regression cases</a> &middot;
 <a href="/training?stage=review">Needs review</a> &middot;
@@ -109,6 +110,7 @@ export async function handleTraining(request, env, db) {
   const path = url.pathname;
   if(path==="/training/reviews") {
     const email=await trainingEmail(request,env);
+    if(email && url.searchParams.get("tab")==="knowledge") return knowledgePage(request,db,email);
     return email ? decisions(request,db,email,env) : new Response("Unavailable",{status:404});
   }
   if (path !== "/training" && !path.startsWith("/api/conversations")) return null;

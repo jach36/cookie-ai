@@ -1,4 +1,4 @@
-const esc=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+export const esc=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const names={issues:"What went wrong",suggestedResponses:"Better replies",lessons:"Lessons for Cookie",regressionTests:"Practice calls"};
 const scores={fulfillment:"Answered the question",accuracy:"Accuracy",naturalness:"Natural conversation",empathy:"Empathy",contextualMemory:"Remembered details",toolUse:"Used the right tools"};
 const verdict={fail:"Missed the request",needs_attention:"Needs attention",pass:"Handled well"};
@@ -23,7 +23,6 @@ function describe(kind,x){
   switch(kind){
     case "lessons": return `<h3>${esc(x.situation)}</h3>`;
     case "issues": return `<h3>${esc(x.type.replaceAll("_"," "))}</h3><p>${esc(x.explanation)}</p><blockquote>${esc(x.quotedCookieText)}</blockquote>
-      ${x.ownerQuestion?'<b>Question for you</b><p>'+esc(x.ownerQuestion)+'</p>':""}
       ${x.expectedTool?'<small>Suggested action · '+esc(x.expectedTool.replaceAll("_"," ").toLowerCase())+'</small>':""}`;
     case "suggestedResponses": return `<b>Cookie said</b><blockquote>${esc(x.original)}</blockquote><b>Suggested reply</b><p>${esc(x.improved)}</p>`+
       (x.variants??[]).map(v=>"<b>"+esc(v.condition)+"</b><p>"+esc(v.text)+"</p>").join("");
@@ -31,7 +30,7 @@ function describe(kind,x){
   }
 }
 
-function card({row,groups},first,saved){
+function card({row,groups,questions=[]},first,saved,offset){
   const p=JSON.parse(row.payload_json);
   const sample=row.conversation_id.startsWith("sample-");
   const transcript=JSON.parse(row.transcript_json);
@@ -46,7 +45,8 @@ function card({row,groups},first,saved){
     <details><summary>Scores and requests</summary>${Object.entries(p.scores).map(([key,x])=>`<div class="line"><b>${scores[key]}</b><strong>${x.score} / 5</strong></div><p>${esc(x.rationale)}</p>`).join("")}
     ${list(p.requests.map(x=>x.summary+" · Answered? "+x.fulfilled))}
     <small>Reviewed by ${esc(p.reviewer.provider)} · ${esc(p.reviewer.model)} · Reference ${esc(p.conversationId)}</small></details>
-    ${p.missingKnowledge.length?"<h3>Questions for the bakery</h3>"+list(p.missingKnowledge.map(x=>x.questionForOwner)):""}
+    ${sample && p.missingKnowledge.length?"<h3>Practice questions</h3>"+list(p.missingKnowledge.map(item=>item.questionForOwner)):""}
+    ${questions.length?"<h3>Questions for the bakery</h3>"+questions.map(q=>knowledgeForm({...q,offset})).join(""):""}
     ${closed?`<div id="item-${esc(row.id)}">${badge(row.status)}</div>`:`<section><b>Do you agree with this review?</b><p>Approve the review and choose which lessons to keep separately.</p>${decision("review",row)}</section>`}
     ${["lessons","regressionTests","suggestedResponses","issues"].map(kind=>{
       const rows=groups[kind]??[];
@@ -57,7 +57,17 @@ function card({row,groups},first,saved){
 }
 
 export function renderReviews(cards,stats,offset,sample,saved){
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call reviews · Iverson Cookies</title>
+  return `${pageStart("Call reviews")}
+<main><h1>Call reviews</h1><p>See what callers asked and help Cookie improve.</p>
+${cards.map((c,i)=>card(c,i===0,saved,offset)).join("")||"<p>No reviews on this page.</p>"}
+<div class="line">${offset?'<a href="?offset='+(offset-5)+'">← Newer reviews</a>':""}${cards.length===5?'<a href="?offset='+(offset+5)+'">Older reviews →</a>':""}</div>
+<details><summary>Reports and testing</summary><a href="?export=1">Export approved practice calls</a>
+${stats.map(s=>`<p>${esc(s.reviewer_model)} · ${esc(s.verdict)} · ${s.calls} calls · Natural conversation ${s.naturalness}/5</p>`).join("")}
+${sample?'<form method="post"><button name="kind" value="sample">Send a practice call to Grok Bot</button></form>':""}</details></main></html>`;
+}
+
+export function pageStart(title){
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Iverson Cookies</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#faf6ee;color:#37261e;font:1.125rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
 main,nav{width:min(92%,880px);margin:auto}header{background:#45271f;color:#fff6e8}nav,.line,.actions{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap}
@@ -72,11 +82,25 @@ button{border:1px solid #185848;border-radius:10px;background:#185848;color:whit
 .reject,.fail,.needs_attention{color:#993c22}.reject{background:white;border-color:#bc897b}.approved,.pass{color:#185848}.badge{font-weight:650;font-size:1rem}.actions{justify-content:flex-start}.actions .badge{margin-right:auto}.actions details{border:0}
 :focus-visible{outline:4px solid #ac5e00;outline-offset:3px}button:hover{filter:brightness(.92)}:target{scroll-margin-top:20px}main{padding-bottom:4rem}
 @media(max-width:550px){section{padding:12px}.actions .badge{width:100%}textarea{min-height:14rem}button{flex:auto}ul{padding-left:1.4rem}}
-</style><header><nav>Iverson Cookies <a href="/training">All conversations</a></nav></header>
-<main><h1>Call reviews</h1><p>See what callers asked and help Cookie improve.</p>
-${cards.map((c,i)=>card(c,i===0,saved)).join("")||"<p>No reviews on this page.</p>"}
-<div class="line">${offset?'<a href="?offset='+(offset-5)+'">← Newer reviews</a>':""}${cards.length===5?'<a href="?offset='+(offset+5)+'">Older reviews →</a>':""}</div>
-<details><summary>Reports and testing</summary><a href="?export=1">Export approved practice calls</a>
-${stats.map(s=>`<p>${esc(s.reviewer_model)} · ${esc(s.verdict)} · ${s.calls} calls · Natural conversation ${s.naturalness}/5</p>`).join("")}
-${sample?'<form method="post"><button name="kind" value="sample">Send a practice call to Grok Bot</button></form>':""}</details></main></html>`;
+nav a[aria-current]{background:#fff6e8;color:#45271f;padding:10px 14px;border-radius:12px;font-weight:700;text-decoration:none}.kb textarea{min-height:6rem}.kb label{display:block;font-weight:650}.kb textarea{font-weight:400}.kb summary{min-height:44px}</style><header><nav>Iverson Cookies <a href="/training">All conversations</a><a href="/training/reviews" ${title==="Call reviews"?'aria-current="page"':""}>Call reviews</a><a href="/training/reviews?tab=knowledge" ${title==="Knowledge Base"?'aria-current="page"':""}>Knowledge Base</a></nav></header>
+`;
+}
+export function knowledgeForm({question="",entry,review,idx,skipped,offset=0,readOnly}) {
+  if(readOnly) return "<p>"+esc(question)+"</p>";
+  const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value)+'">';
+  const fields=review ? hidden("review",review)+hidden("idx",idx)+hidden("offset",offset) : "";
+  const start='<form class="kb" method="post" action="/training/reviews?tab=knowledge">'+fields;
+  const heading='<b>'+esc(question)+'</b>';
+  if(review && entry) return '<section>'+heading+'<p class="approved">Saved in Knowledge Base</p><blockquote>'+esc(entry.answer)+'</blockquote><a href="/training/reviews?tab=knowledge#answer-'+esc(entry.revision)+'">Edit answer</a></section>';
+  if(review && skipped) return '<section>'+start+heading+'<p>Skipped</p><button name="action" value="restore">Answer now</button></form></section>';
+  return '<section'+(entry?' id="answer-'+esc(entry.revision)+'"':'')+'>'+start+
+    (question ? heading+hidden("question",question) : '<label>Question<textarea name="question" maxlength="240" required placeholder="What might a caller ask?"></textarea></label>')+
+    (entry?hidden("revision",entry.revision):"")+
+    '<label>Answer for callers<textarea name="answer" maxlength="500" required placeholder="Write a short answer Cookie can say out loud.">'+esc(entry?.answer)+'</textarea></label>'+
+    '<p class="note">Save only public bakery facts. Leave out customer details, live stock and changing hours.</p>'+
+    '<div class="actions"><button name="action" value="save">'+(entry?'Save changes':'Save &amp; Teach Cookie')+'</button>'+
+    (review?'<button class="reject" name="action" value="skip" formnovalidate>Skip</button>':'')+
+    '</div></form>'+
+    (entry?'<details class="kb"><summary class="reject">Remove answer...</summary><p>Cookie will stop using this saved answer.</p>'+start+hidden("question",question)+hidden("revision",entry.revision)+'<button class="reject" name="action" value="remove">Confirm removal</button></form></details>':'')+
+    '</section>';
 }

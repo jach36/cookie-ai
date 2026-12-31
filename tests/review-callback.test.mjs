@@ -11,7 +11,7 @@ import example from "./review-example.json" with {type:"json"};
 
 test("signed bot delivery, approval, revocation, revision and deletion",async t=>{
   const sql=new DatabaseSync(":memory:");
-  for(const file of ["0005_call_training_loop","0007_review_requests","0008_call_reviews"])
+  for(const file of ["0005_call_training_loop","0007_review_requests","0008_call_reviews","0009_bakery_knowledge"])
     sql.exec(readFileSync("drizzle/"+file+".sql","utf8"));
   const db={prepare:q=>({all:()=>({results:sql.prepare(q).all()}),bind:(...args)=>({
     run:()=>({meta:sql.prepare(q).run(...args)}),first:()=>sql.prepare(q).get(...args),all:()=>({results:sql.prepare(q).all(...args)})
