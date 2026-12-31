@@ -46,7 +46,8 @@ export async function sendForReview(env,record,db) {
 async function deliver(url,secret,payload,review) {
   try {
     const response=await fetch(url,{
-      method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+      // Workers accepts manual redirects. A 3xx fails the ok check without forwarding credentials.
+      method:"POST",redirect:"manual",signal:AbortSignal.timeout(5000),
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+secret},
       body:JSON.stringify(payload)
     });
