@@ -127,10 +127,19 @@ test("Unconfirmed holiday hours are named, not guessed", async () => {
     await spokenHours("Christmas Day", new Date("2026-12-22T12:00:00-05:00")),
     "I don't have our Christmas Day hours confirmed yet."
   );
-  assert.equal(
-    await spokenHours("New Year's Day"),
-    "I don't have our New Year's Day hours confirmed yet."
-  );
+});
+
+test("New Year hours apply only to the confirmed dates in Eastern time", async () => {
+  for (const [name, date] of [["New Year's Eve", "2026-12-31"], ["New Year's Day", "2027-01-01"]]) {
+    assert.match(await spokenHours(name), /ten to six/);
+    assert.equal(getBusinessHours(name, sundayEvening).date, date);
+    const at = time => getBusinessHours("today", new Date(date + "T" + time + ":00-05:00"));
+    assert.equal(at("09:59").isOpen, false);
+    assert.equal(at("10:00").isOpen, true);
+    assert.equal(at("17:59").minutesUntilClosing, 1);
+    assert.equal(at("18:00").afterClosing, true);
+    assert.equal(getBusinessHours(name, new Date("2027-01-02T12:00:00-05:00")).status, "HOLIDAY_UNCONFIRMED");
+  }
 });
 
 test("An unrecognized day asks which day was meant", async () => {
