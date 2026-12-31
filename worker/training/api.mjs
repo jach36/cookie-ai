@@ -8,7 +8,7 @@ import {
 } from "./capture.mjs";
 import { trainingExamples } from "./review.mjs";
 import { reviewerMetrics } from "./metrics.mjs";
-import { staffEmail, isStaff } from "../auth/staff.mjs";
+import { trainingEmail, isStaff } from "../auth/staff.mjs";
 
 export { isStaff };
 
@@ -108,11 +108,11 @@ export async function handleTraining(request, env, db) {
   const url = new URL(request.url);
   const path = url.pathname;
   if(path==="/training/reviews") {
-    const email=await staffEmail(request,env);
+    const email=await trainingEmail(request,env);
     return email ? decisions(request,db,email,env) : new Response("Unavailable",{status:404});
   }
   if (path !== "/training" && !path.startsWith("/api/conversations")) return null;
-  if (!(await isStaff(request, env))) return new Response("Unavailable", { status: 404 });
+  if (!(await trainingEmail(request, env))) return new Response("Unavailable", { status: 404 });
 
   if (path === "/training") {
     if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });

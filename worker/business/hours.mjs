@@ -18,13 +18,20 @@ export const HOLIDAY_OVERRIDES = {
     confirmed: false,
   },
 
-    "2026-12-25": {
+  "2026-12-25": {
     name: "Christmas Day",
     confirmed: false,
   },
-    /**
-     * Add more holidays that are confirmed 
-     */
+  "2026-12-31": {
+    name: "New Year's Eve",
+    confirmed: true,
+    hours: { open: 10, close: 18 },
+  },
+  "2027-01-01": {
+    name: "New Year's Day",
+    confirmed: true,
+    hours: { open: 10, close: 18 },
+  },
 };
 
 const WEEKDAYS = [
