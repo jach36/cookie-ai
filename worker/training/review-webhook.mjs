@@ -1,3 +1,4 @@
+import { reviewFacts } from "./bakery-knowledge.mjs";
 // A signed callback may arrive separately. Its HTTP response is only a delivery receipt.
 const routineURL = /^https:\/\/api2\.cursor\.sh\/automations\/webhook\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -29,6 +30,8 @@ export async function sendForReview(env,record,db) {
   if(!secret || !routineURL.test(url)) return {...review,reason:"check routine configuration"};
   const payload=buildReviewPayload(record);
   if(!payload.turns.some(t=>t.speaker==="customer")) return {...review,reason:"no usable caller turns"};
+  const facts=await reviewFacts(db,payload.turns.filter(t=>t.speaker==="customer").map(t=>t.text).join(" "));
+  if(facts.length) payload.verifiedBakeryFacts=facts;
   review.reviewId=payload.conversationId;
   if(db) {
     await db.prepare("INSERT INTO review_requests(id,conversation_id,provider,created_at) VALUES (?,?,?,?)")

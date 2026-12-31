@@ -1,3 +1,4 @@
+import { bakeryAnswer } from "../training/bakery-knowledge.mjs";
 import { approvedGuidance } from "../training/decisions.mjs";
 import { contextualReply, expandSubject, rememberSubject } from "./conversation/awareness.mjs";
 import { recoverStock } from "./intent/stock-recovery.mjs";
@@ -317,6 +318,11 @@ export async function runStructuredAgent(
     return finish({ response: hoursReply.response, hoursDay: hoursReply.day, source: "CONTEXT",
       responseSource: "HOURS", boundaryState: "NORMAL",
       executed: { results: [] } });
+  }
+  if (!conversation.pendingCheckout && !offerAnswer?.recheck) {
+    const answer=await bakeryAnswer(db,message,ai,signal);
+    if(answer) return finish({response:answer,source:"KNOWLEDGE",responseSource:"BAKERY_ANSWER",
+      boundaryState:"NORMAL",executed:{results:[]}});
   }
   // Specific-order checkout links, from the catalog snapshot only.
   if (db && env?.SQUARE_ACCESS_TOKEN &&
