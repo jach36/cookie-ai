@@ -37,7 +37,7 @@ async function reviewPage(request, env, db) {
     <article>
       <header><strong>${escapeHtml(r.outcome)}</strong> · ${escapeHtml(r.sentiment)}
       · ${escapeHtml(r.channel)} · ${escapeHtml(r.caller ?? "")}
-      · ${new Date(r.startedAt).toLocaleString("en-US")}
+      · ${new Date(r.startedAt).toLocaleString("en-US", { timeZone: "America/New_York" })}
       · topics: ${escapeHtml(r.topics.join(", "))}
       ${r.label ? `· labeled <b>${escapeHtml(r.label)}</b>` : ""}</header>
       ${r.flags.aiReview ? `<p>AI review &middot; <strong>${escapeHtml(r.flags.aiReview.stage)}</strong>
