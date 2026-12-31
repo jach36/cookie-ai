@@ -54,7 +54,7 @@ for (const fields of [{AccountSid:"wrong"}, {CallSid:""}, {CookieTicket:"trial"}
 assert.equal((await trialPost(startUrl+"?step=ai-test")).status, 403)
 assert.equal((await trialPost(startUrl, {}, {}, {"X-Twilio-Signature":"invalid"})).status, 403)
 const demoGreeting = await (await trialPost(startUrl)).text()
-assert.match(demoGreeting, /<Gather[^>]*><Say[^>]*>Hi, thanks for calling Iverson Cookies, this is Cookie[.] What can I do for you[?]<\/Say>/)
+assert.match(demoGreeting, /<Gather[^>]*><Say[^>]*>Hi, this is the great cookie[.] You can ask me anything! Do you have a custom order[?]<\/Say>/)
 const demoAction = demoGreeting.match(/action="([^"]+)"/)[1]
 assert.equal((await trialPost(demoAction, {ALLOW_UNSIGNED_TRIAL_CALLS:"false"})).status, 403)
 assert.match(await (await trialPost(demoAction, {}, {SpeechResult:"How many cookies come in a 20 dollar bag?"})).text(), /28/)
@@ -147,7 +147,7 @@ const {payload}=await jwtVerify(token,new TextEncoder().encode(suffix))
 assert.equal(payload.grants.voice.outgoing.application_sid,'AP'+suffix)
 const sdk=(step,params)=>signed(step,{CallSid:'test-session',AccountSid:'AC'+suffix,...params},browserEnv)
 const greeting=await (await sdk(startUrl,{CookieTicket:ticket})).text()
-assert.match(greeting,/Iverson Cookies/)
+assert.match(greeting,/Do you have a custom order/)
 assert.equal((await sdk(startUrl,{CookieTicket:ticket})).status,404)
 const next=greeting.match(/action="([^"]+)"/)[1]
 assert.equal((await sdk(next,{CallSid:'wrong'})).status,404)

@@ -23,11 +23,11 @@ import {
 import { prepareTurn } from "../worker/ai/native/interpret.mjs";
 import handbook from "../worker/business/knowledge.json" with { type: "json" };
 
-test("greeting names Cookie, and a first-turn hi is not greeted twice", () => {
+test("greeting asks about custom orders, and a first-turn hi is not greeted twice", () => {
   assert.equal(
     CALL_GREETING,
-    "Hi, thanks for calling Iverson Cookies, this is Cookie. " +
-      "What can I do for you?"
+    "Hi, this is the great cookie. " +
+      "You can ask me anything! Do you have a custom order?"
   );
   const fresh = { history: [] };
   assert.equal(selectSmallTalkResponse("GREETING", fresh),

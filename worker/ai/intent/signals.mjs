@@ -193,3 +193,13 @@ export function wantsToEndCall(message) {
 
   return ending.test(text);
 }
+export function customOrderHandoff(message, conversation) {
+  const text = message.toLowerCase().replaceAll("’","'").replace(/[^a-z0-9']+/g," ").trim()
+    .replace(/^(?:(?:hi|hey|hello|um|uh) )+/, "");
+  if (/\b(?:no|nope|not|never|don'?t|isn'?t|wasn'?t|without|instead of|rather than)\b/.test(text)) return false;
+  const opening = !conversation.history?.length && !conversation.offer && !conversation.pendingCheckout &&
+    /do you have a custom order\?$/i.test(conversation.opening ?? "");
+  if (opening && /^(?:yes|yeah|yep|yup|i do|i have one|correct|that'?s right|sure)(?: (?:please|i do|i am|i would|that'?s right|i have one|thanks))*$/.test(text)) return true;
+  if (!/\b(?:custom|customized|personalized)(?: cookie| cake| cookie cake)? orders?\b/.test(text)) return false;
+  return opening || /\b(?:calling|call|place|make|want|need|my|have|about|regarding|checking)\b/.test(text);
+}

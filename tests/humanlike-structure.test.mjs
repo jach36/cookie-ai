@@ -1,3 +1,4 @@
+import { customOrderHandoff } from "../worker/ai/intent/signals.mjs";
 import { buildConversationRelayTwiml } from "../worker/voice/twiml.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -409,4 +410,25 @@ test("tool-mode relay checks a named product, preserves the next request and ask
   assert.match(await say("Can I see a menu?"),/text.*menu/i);
   assert.match(await say("No"),/won't text/i);
   assert.equal(plans.length,0);
+});
+
+test("custom order replies hand off immediately without model inference",async()=>{
+  for(const voicePrompt of ["Yes, I do.","Yeah","I'm calling about a custom order","Can I place a custom cookie order?"]){
+    let calls=0;
+    const {session,socket}=await relaySession({AGENT_PHONE_NUMBER:"+12025550199",RELAY_AGENT:"tools",AI:{run:async()=>{calls++;throw Error("unexpected")}}});
+    session.simulationTime=new Date("2026-12-22T14:00:00-05:00");
+    await handleVoiceEvent({type:"prompt",last:true,voicePrompt},session,socket,null);
+    assert.equal(calls,0);
+    assert.equal(socket.sent.at(-1).type,"end");
+    assert.match(socket.sent.at(-1).handoffData,/live_agent/);
+  }
+});
+
+test("custom order greeting does not hijack unrelated answers",()=>{
+  const c={opening:"Do you have a custom order?",history:[]};
+  for(const text of ["No, I don't have a custom order","Yes, are you open?","Can I pick up my order?","No thanks"]) {
+    assert.equal(customOrderHandoff(text,c),false);
+  }
+  assert.equal(customOrderHandoff("Yes",{...c,history:[{}]}),false);
+  assert.equal(customOrderHandoff("Yes",{...c,offer:{kind:"website"}}),false);
 });

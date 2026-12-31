@@ -186,7 +186,7 @@ test("relay session captures greeting, turns, and saves on cleanup", async () =>
   const row = db.rows.get("CA123");
   assert.ok(row, "saved under callSid");
   const transcript = JSON.parse(row.transcript_json);
-  assert.match(transcript[0].text, /this is Cookie/);
+  assert.match(transcript[0].text, /Do you have a custom order/);
   assert.equal(row.outcome, "answered");
   // second cleanup does not duplicate/overwrite
   await cleanupVoiceSession(session, db);
