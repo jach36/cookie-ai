@@ -1,6 +1,6 @@
 export const CALL_GREETING =
-  "Hi, thanks for calling Iverson Cookies, this is Cookie. " +
-  "What can I do for you?";
+  "Hi, this is the great cookie. " +
+  "You can ask me anything! Do you have a custom order?";
 
 export const INCOMING_EVENTS = Object.freeze({
   SETUP: "setup",

@@ -18,7 +18,7 @@ import { interpretTasks } from "./intent/tasks.mjs";
 import { routeIntents } from "./actions/router.mjs";
 import { executeTools } from "./actions/executor.mjs";
 import {generateConversationResponse, formatMenuAnswer} from "./conversation/response.mjs";
-import { wantsToEndCall } from "./intent/signals.mjs";
+import { customOrderHandoff, wantsToEndCall } from "./intent/signals.mjs";
 import { createConversation, rememberTurn } from "./conversation/memory.mjs";
 import {nextAssist, isAssist} from "./conversation/recovery.mjs";
 import {detectSmallTalk} from "./conversation/small-talk.mjs";
@@ -296,6 +296,13 @@ export async function runStructuredAgent(
     delete conversation.repair;
     return finish({response:"You're welcome!",source:"CONTEXT",responseSource:"ACKNOWLEDGMENT",
       boundaryState:"NORMAL",executed:{results:[]}});
+  }
+  if (customOrderHandoff(message, conversation)) {
+    return finish({
+      response:"I'll try connecting you now.", source:"CONTEXT", responseSource:"CUSTOM_ORDER",
+      detected:{intents:[{intent:"TRANSFER"}]}, boundaryState:"NORMAL",
+      executed:{results:[{type:"REQUEST_TRANSFER",success:true}]}
+    });
   }
   const followup=contextualReply(conversation,message);
   if(followup) return finish(followup);
