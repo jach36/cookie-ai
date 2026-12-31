@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  isStaff, staffEmail, verifyAccessJwt, clearJwksCache,
+  isStaff, staffEmail, trainingEmail, verifyAccessJwt, clearJwksCache,
 } from "../worker/auth/staff.mjs";
 
 const TEAM = "iversoncookies.cloudflareaccess.com";
@@ -184,4 +184,20 @@ test("staff UI: root redirects unauthenticated to /staff, serves staff", async (
     await resolveStaffUi(new Request("https://example.com/privacy"), ENV),
     null,
   );
+});
+
+test("verified training reviewers have dashboard permissions only", async () => {
+  clearJwksCache();
+  const { pair, jwk } = await makeKeys();
+  const deps = { fetch: jwksFetch(jwk) };
+  const email = "reviewer@example.com";
+  const env = { ...ENV, TRAINING_EMAILS: email };
+  const token = await signJwt(pair.privateKey, claims({ email }));
+  const request = accessRequest(email, token);
+  assert.equal(await trainingEmail(request, env, deps), email);
+  assert.equal(await isStaff(request, env, deps), false);
+  assert.equal(await trainingEmail(request, ENV, deps), null);
+  assert.equal(await trainingEmail(accessRequest(email, null), env, deps), null);
+  assert.equal(await trainingEmail(accessRequest(ENV.OWNER_EMAIL, await signJwt(pair.privateKey, claims())), env, deps), ENV.OWNER_EMAIL);
+  clearJwksCache();
 });

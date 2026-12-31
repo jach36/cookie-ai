@@ -155,3 +155,12 @@ export async function staffEmail(request, env, deps = {}) {
 export async function isStaff(request, env, deps = {}) {
   return (await staffEmail(request, env, deps)) !== null;
 }
+
+// Additional reviewers must authenticate through Cloudflare Access.
+// Keep their permissions separate from counter and practice access.
+export function trainingEmail(request, env, deps = {}) {
+  return oaiStaffEmail(request, env) ?? accessStaffEmail(request, {
+    ...env,
+    STAFF_EMAILS: [env.STAFF_EMAILS, env.TRAINING_EMAILS].filter(Boolean).join(","),
+  }, deps);
+}
