@@ -244,7 +244,7 @@ test("a saved voice call triggers one masked bot review, never automatic approva
   const [url,options]=sent.mock.calls[0].arguments;
   assert.equal(url,routine.REVIEW_WEBHOOK_URL);
   assert.equal(options.headers.Authorization,"Bearer test-only");
-  assert.equal(options.redirect,"error");
+  assert.equal(options.redirect,"manual");
   assert.doesNotMatch(options.body,/example|555|CA1|test-only/);
   const payload=JSON.parse(options.body);
   assert.deepEqual(payload.turns.map(t=>t.speaker),["customer","cookie","customer","cookie"]);
@@ -281,4 +281,16 @@ test("routine failures stay in the manual queue without storing upstream errors"
   assert.equal(review.delivery,"failed");
   assert.equal(review.stage,"review");
   assert.doesNotMatch(JSON.stringify(review),/private error/);
+});
+
+test("Grok delivery rejects redirects without following them",async t=>{
+  const {db,env,call,run}=setup();
+  Object.assign(env,routine);
+  const sent=t.mock.method(globalThis,"fetch",async()=>Response.redirect("https://example.org/",307));
+  await run();
+  assert.equal(sent.mock.callCount(),1);
+  assert.equal(sent.mock.calls[0].arguments[1].redirect,"manual");
+  const review=(await getConversation(db,call.id)).flags.aiReview;
+  assert.equal(review.delivery,"failed");
+  assert.equal(review.reason,"Routine HTTP 307");
 });
