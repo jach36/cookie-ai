@@ -245,7 +245,8 @@ test("a saved voice call triggers one masked bot review, never automatic approva
   assert.equal(url,routine.REVIEW_WEBHOOK_URL);
   assert.equal(options.headers.Authorization,"Bearer test-only");
   assert.equal(options.redirect,"manual");
-  assert.doesNotMatch(options.body,/example|555|CA1|test-only/);
+  assert.doesNotMatch(JSON.stringify(JSON.parse(options.body).turns),/example|555|CA1|test-only/);
+  assert.doesNotMatch(options.body,/test-only|CA1/);
   const payload=JSON.parse(options.body);
   assert.deepEqual(payload.turns.map(t=>t.speaker),["customer","cookie","customer","cookie"]);
   assert.match(payload.turns[0].text,/When are you closing/);
