@@ -231,7 +231,7 @@ test("training API requires staff auth and serves labeled export", async () => {
   const page = await handleTraining(new Request(
     "https://example.com/training", { headers: staff }), env, db);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /training review/);
+  assert.match(await page.text(), /All Conversations/);
 });
 
 test("cleanup registers waitUntil and awaits save (close-handler loss regression)", async () => {
