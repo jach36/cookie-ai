@@ -1,6 +1,25 @@
-export const CALL_GREETING =
-  "Hi, this is the great cookie. " +
-  "You can ask me anything! Do you have a custom order?";
+import { getBusinessHours } from "../business/hours.mjs";
+
+export function getCallGreeting(now = new Date()) {
+  const hours = getBusinessHours("today", now);
+
+  let schedule;
+
+  if (hours.status === "HOLIDAY_UNCONFIRMED") {
+    schedule = "Our holiday hours have not been confirmed yet.";
+  } else if (hours.openingHour == null) {
+    schedule = "The shop is closed today.";
+  } else {
+    const formatHour = hour =>
+      hour === 12 ? "noon" :
+      hour === 0 ? "midnight" :
+      `${hour % 12} ${hour < 12 ? "AM" : "PM"}`;
+
+    schedule = `Today's hours are ${formatHour(hours.openingHour)} to ${formatHour(hours.closingHour)}.`;
+  }
+
+  return `Hi, this is the great cookie. ${schedule} You can ask me anything! Do you have a custom order?`;
+}
 
 export const INCOMING_EVENTS = Object.freeze({
   SETUP: "setup",

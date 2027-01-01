@@ -1,6 +1,6 @@
 import { callOptions } from "./pickup-link.mjs";
 import { rememberSpoken, trimHistory } from "../ai/conversation/memory.mjs";
-import { CALL_GREETING, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
+import { getCallGreeting, INCOMING_EVENTS, createTextMessage, createEndMessage } from "./messages.mjs";
 import { SESSION_STATES, initializeSession, cleanupVoiceSession, cancelActiveTurn, startVoiceTurn, captureTurn, captureFlag } from "./session.mjs";
 import { runHybridAgent } from "../ai/hybrid.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
@@ -141,9 +141,10 @@ function handleSetup(event, session, socket) {
     caller: event.from ?? null, startedAt: Date.now(),
     transcript: [], flags: {},
   };
-  session.conversation.opening = CALL_GREETING;
-  session.lastSpokenResponse = CALL_GREETING;
-  captureTurn(session, "cookie", CALL_GREETING);
+  const greetingText = getCallGreeting(event.simulationTime ? new Date(event.simulationTime) : new Date());
+  session.conversation.opening = greetingText;
+  session.lastSpokenResponse = greetingText;
+  captureTurn(session, "cookie", greetingText);
 
   if (session.simulator && event.simulationTime) {
     const time = new Date(event.simulationTime);
@@ -159,7 +160,7 @@ function handleSetup(event, session, socket) {
   );
 
   const greeting = createTextMessage(
-    CALL_GREETING
+    greetingText
   );
 
   socket.send(JSON.stringify(greeting));
