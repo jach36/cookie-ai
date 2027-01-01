@@ -5,7 +5,9 @@ export function getCallGreeting(now = new Date()) {
 
   let schedule;
 
-  if (hours.openingHour == null) {
+  if (hours.status === "HOLIDAY_UNCONFIRMED") {
+    schedule = "Our holiday hours have not been confirmed yet.";
+  } else if (hours.openingHour == null) {
     schedule = "The shop is closed today.";
   } else {
     const formatHour = hour =>

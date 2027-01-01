@@ -1,7 +1,7 @@
 import { runHybridAgent } from "../ai/hybrid.mjs";
 import { recordStaffReply, rememberSpoken } from "../ai/conversation/memory.mjs";
 import { speechHints } from "../ai/intent/speech.mjs";
-import { CALL_GREETING } from "./messages.mjs";
+import { getCallGreeting } from "./messages.mjs";
 import { runStructuredAgent } from "../ai/structured-agent.mjs";
 import { createConversation } from "../ai/conversation/memory.mjs";
 import { cancelRequest, findRequest } from "../inventory/requests/repository.mjs";
@@ -83,7 +83,7 @@ export async function handleGather({ options, db, data, key, ctx, businessNow = 
     return xml('<Gather input="speech" action="' + action + '" method="POST" speechTimeout="auto" timeout="7" language="en-US" hints="' + escape(speechHints) + '">' + say(text) + '</Gather>' + say(goodbye));
   }
 
-  if (!key) { state.conversation.opening = CALL_GREETING; state.lastSpokenResponse = CALL_GREETING; captureTurn("cookie", CALL_GREETING); return next(CALL_GREETING); }
+  if (!key) { const greeting = getCallGreeting(); state.conversation.opening = greeting; state.lastSpokenResponse = greeting; captureTurn("cookie", greeting); return next(greeting); }
 
   if (state.requestId) {
     const request = await findRequest(db, state.requestId);

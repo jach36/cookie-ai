@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CALL_GREETING } from "../worker/voice/messages.mjs";
+import { getCallGreeting } from "../worker/voice/messages.mjs";
 import {
   generateConversationResponse,
   formatMenuAnswer,
@@ -24,11 +24,11 @@ import { prepareTurn } from "../worker/ai/native/interpret.mjs";
 import handbook from "../worker/business/knowledge.json" with { type: "json" };
 
 test("greeting asks about custom orders, and a first-turn hi is not greeted twice", () => {
-  assert.equal(
-    CALL_GREETING,
-    "Hi, this is the great cookie. " +
-      "You can ask me anything! Do you have a custom order?"
-  );
+  assert.match(getCallGreeting(new Date("2026-12-22T14:00:00-05:00")), /Today\x27s hours are 10 AM to 8 PM/);
+  assert.match(getCallGreeting(new Date("2026-12-27T14:00:00-05:00")), /noon to 6 PM/);
+  assert.match(getCallGreeting(new Date("2026-12-31T14:00:00-05:00")), /10 AM to 6 PM/);
+  assert.match(getCallGreeting(new Date("2026-12-25T14:00:00-05:00")), /holiday hours/);
+  assert.match(getCallGreeting(), /Do you have a custom order\?/);
   const fresh = { history: [] };
   assert.equal(selectSmallTalkResponse("GREETING", fresh),
     "Hey! What are you looking for?");
