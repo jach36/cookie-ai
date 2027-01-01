@@ -192,13 +192,20 @@ export async function listConversations(db, filters = {}) {
   }
   if (filters.stage) { where.push(`(${stageSQL}) = ?`); args.push(filters.stage); }
   if (filters.unlabeled) where.push("label IS NULL");
+  const search = String(filters.search ?? "").trim().slice(0,120).toLowerCase();
+  if(search) {
+    const digits = search.replace(/\D/g,"");
+    where.push("(instr(lower(transcript_json),?)>0 OR instr(lower(outcome),?)>0 OR instr(lower(topics_json),?)>0 OR (? != '' AND instr(replace(replace(replace(replace(replace(caller,'+',''),'-',''),' ',''),'(',''),')',''),?)>0))");
+    args.push(search,search,search,digits.length>=4?digits:"",digits);
+  }
+  const offset = Math.max(0,Math.min(1000000,Math.floor(Number(filters.offset)||0)));
   const limit = Math.min(Math.max(Number(filters.limit) || 50, 1), 200);
   try {
     const { results } = await db.prepare(
       `SELECT ${COLUMNS} FROM conversations` +
       (where.length ? " WHERE " + where.join(" AND ") : "") +
-      " ORDER BY started_at DESC LIMIT ?"
-    ).bind(...args, limit).all();
+      (filters.offset == null ? " ORDER BY started_at DESC LIMIT ?" : " ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?")
+    ).bind(...args, limit, ...(filters.offset == null ? [] : [offset])).all();
     // List view masks caller numbers; detail view shows full for follow-up.
     return (results ?? []).map(row => rowToRecord(row, { mask: true }));
   } catch (error) {
