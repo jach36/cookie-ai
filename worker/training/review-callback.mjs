@@ -1,3 +1,4 @@
+import { automaticGuidance } from "./automatic-guidance.mjs";
 import { parseReviewCallback } from "./review-schema.mjs";
 import { constantTimeEqual } from "../square/webhook.mjs";
 
@@ -73,7 +74,7 @@ async function readRawBody(request) {
   } catch {return {error:json({error:"invalid_body"},400)};}
 }
 
-function childInserts(db, reviewPk, payload) {
+function childInserts(db, reviewPk, payload, autoEnabled) {
   const statements = [];
   payload.issues.forEach((issue, index) => {
     statements.push(db.prepare(
@@ -81,9 +82,10 @@ function childInserts(db, reviewPk, payload) {
     ).bind(crypto.randomUUID(), reviewPk, index, issue.type, issue.severity, issue.turnIndex, issue.quotedCookieText, issue.explanation, issue.confidence, issue.toolUsed ?? null, issue.expectedTool ?? null, issue.topic ?? null, issue.ownerQuestion ?? null));
   });
   payload.lessons.forEach((lesson, index) => {
+    const automatic=autoEnabled ? automaticGuidance(lesson) : null;
     statements.push(db.prepare(
       "INSERT INTO review_lessons (id, review_pk, idx, situation, guidance, applies_to_json, confidence, status) VALUES (?,?,?,?,?,?,?,?)"
-    ).bind(crypto.randomUUID(), reviewPk, index, lesson.situation, lesson.guidance, JSON.stringify(lesson.appliesTo), lesson.confidence, "pending_approval"));
+    ).bind(crypto.randomUUID(), reviewPk, index, lesson.situation, automatic ?? lesson.guidance, JSON.stringify(lesson.appliesTo), lesson.confidence, automatic ? "auto_approved" : "pending_approval"));
   });
   payload.regressionTests.forEach((test, index) => {
     statements.push(db.prepare(
@@ -169,13 +171,13 @@ export async function handleReviewCallback(request, env, db, deps = {}) {
   const payload = parsed.data;
   const payloadHash = await sha256Hex(rawBody);
   try {
-    return await storeReview(db,payload,payloadHash,rawBody,deps);
+    return await storeReview(db,payload,payloadHash,rawBody,deps,env);
   } catch {
     return json({error:"storage_failed"},500);
   }
 }
 
-async function storeReview(db,payload,payloadHash,rawBody,deps) {
+async function storeReview(db,payload,payloadHash,rawBody,deps,env) {
   const conversation = await db.prepare("SELECT conversation_id AS id FROM review_requests WHERE id=?").bind(payload.conversationId).first();
   if (!conversation) {
     logReview("review_callback_unknown_conversation", { conversationId: payload.conversationId, reviewId: payload.reviewId });
@@ -219,7 +221,7 @@ async function storeReview(db,payload,payloadHash,rawBody,deps) {
       JSON.stringify(payload.scores), JSON.stringify(payload.requests), JSON.stringify(payload.missingKnowledge),
       "pending_approval", Date.parse(payload.reviewedAt), receivedAt,
     ),
-    ...childInserts(db, reviewPk, payload),
+    ...childInserts(db, reviewPk, payload, env?.AUTO_GUIDANCE_ENABLED !== "false" && !conversation.id.startsWith("sample-")),
   ];
   if (existing.current) {
     statements.unshift(db.prepare(

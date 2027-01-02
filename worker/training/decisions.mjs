@@ -1,3 +1,4 @@
+import { callPerformance, performanceGraph } from "./performance.mjs";
 import { knowledgeIndex, questionsForReview, missingKnowledgeTables } from "./bakery-knowledge.mjs";
 import { renderReviews } from "./review-page.mjs";
 import { captureConversation } from "./capture.mjs";
@@ -59,6 +60,7 @@ export async function decisions(request,db,email,env) {
     round(avg(json_extract(scores_json,'$.naturalness.score')),2) AS naturalness
     FROM call_reviews WHERE superseded_by IS NULL AND status='approved'
     AND conversation_id NOT LIKE 'sample-%' GROUP BY reviewer_provider,reviewer_model,verdict LIMIT 30`).all();
+  const performance=performanceGraph(await callPerformance(db));
   const cards=[];
   let index;
   try { index=await knowledgeIndex(db); }
@@ -72,7 +74,7 @@ export async function decisions(request,db,email,env) {
     }
     cards.push({row,groups,questions:await questionsForReview(db,row,index)});
   }
-  const html=renderReviews(cards,stats.results,offset,env.REVIEW_SAMPLE_ENABLED==="true",url.searchParams.get("saved"));
+  const html=renderReviews(cards,stats.results,offset,env.REVIEW_SAMPLE_ENABLED==="true",url.searchParams.get("saved"),performance);
   return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});
 }
 
@@ -83,7 +85,7 @@ export async function approvedGuidance(db,message) {
   try {
     const {results}=await db.prepare(`SELECT l.situation,l.guidance,l.applies_to_json FROM review_lessons l
       JOIN call_reviews r ON r.id=l.review_pk JOIN conversations c ON c.id=r.conversation_id
-      WHERE l.status='approved' AND r.status='approved' AND r.superseded_by IS NULL AND c.started_at>? AND c.id NOT LIKE 'sample-%'
+      WHERE ((l.status='approved' AND r.status='approved') OR (l.status='auto_approved' AND r.status IN ('pending_approval','approved'))) AND r.superseded_by IS NULL AND c.started_at>? AND c.id NOT LIKE 'sample-%'
       ORDER BY l.approved_at DESC LIMIT 80`).bind(Date.now()-90*86400000).all();
     return results.map(l=>({guidance:l.guidance,score:[...words(l.situation+" "+l.applies_to_json)].filter(w=>query.has(w)).length}))
       .filter(l=>l.score>0).sort((a,b)=>b.score-a.score).slice(0,2).map(l=>l.guidance);
