@@ -4,11 +4,11 @@ const scores={fulfillment:"Answered the question",accuracy:"Accuracy",naturalnes
 const verdict={fail:"Missed the request",needs_attention:"Needs attention",pass:"Handled well"};
 const date=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
 const list=items=>"<ul>"+items.map(item=>"<li>"+esc(item)+"</li>").join("")+"</ul>";
-const badge=status=>'<span class="badge '+esc(status)+'">'+({approved:"Approved",rejected:"Rejected",pending_approval:"Awaiting review"}[status]??"Pending")+'</span>';
+const badge=status=>'<span class="badge '+esc(status)+'">'+({approved:"Approved",rejected:"Rejected",auto_approved:"Automatically applied",pending_approval:"Awaiting review"}[status]??"Pending")+'</span>';
 
 function decision(kind,row){
   const parent=kind==="review";
-  const approved=row.status==="approved";
+  const approved=row.status==="approved" || row.status==="auto_approved";
   return `<form method="post" id="item-${esc(row.id)}">
     <input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${esc(row.id)}">
     ${kind==="lessons"?`<label>What Cookie should do<textarea maxlength="280" name="guidance">${esc(row.guidance)}</textarea></label>`:""}
@@ -56,9 +56,10 @@ function card({row,groups,questions=[]},first,saved,offset){
   </article>`;
 }
 
-export function renderReviews(cards,stats,offset,sample,saved){
+export function renderReviews(cards,stats,offset,sample,saved,performance=""){
   return `${pageStart("Call reviews")}
 <main><h1>Call reviews</h1><p>See what callers asked and help Cookie improve.</p>
+<div id="performance">${performance}</div><p class="note">Eligible conversational lessons apply automatically. You can reject them below.</p>
 ${cards.map((c,i)=>card(c,i===0,saved,offset)).join("")||"<p>No reviews on this page.</p>"}
 <div class="line">${offset?'<a href="?offset='+(offset-5)+'">← Newer reviews</a>':""}${cards.length===5?'<a href="?offset='+(offset+5)+'">Older reviews →</a>':""}</div>
 <details><summary>Reports and testing</summary><a href="?export=1">Export approved practice calls</a>
@@ -82,7 +83,7 @@ button{border:1px solid #185848;border-radius:10px;background:#185848;color:whit
 .reject,.fail,.needs_attention{color:#993c22}.reject{background:white;border-color:#bc897b}.approved,.pass{color:#185848}.badge{font-weight:650;font-size:1rem}.actions{justify-content:flex-start}.actions .badge{margin-right:auto}.actions details{border:0}
 :focus-visible{outline:4px solid #ac5e00;outline-offset:3px}button:hover{filter:brightness(.92)}:target{scroll-margin-top:20px}main{padding-bottom:4rem}
 @media(max-width:550px){section{padding:12px}.actions .badge{width:100%}textarea{min-height:14rem}button{flex:auto}ul{padding-left:1.4rem}}
-nav a[aria-current]{background:#fff6e8;color:#45271f;padding:10px 14px;border-radius:12px;font-weight:700;text-decoration:none}.kb textarea{min-height:6rem}.kb label{display:block;font-weight:650}.kb textarea{font-weight:400}.kb summary{min-height:44px}</style><header><nav>Iverson Cookies <a href="/training" ${title==="All conversations"?'aria-current="page"':""}>All conversations</a><a href="/training/reviews" ${title==="Call reviews"?'aria-current="page"':""}>Call reviews</a><a href="/training/reviews?tab=knowledge" ${title==="Knowledge Base"?'aria-current="page"':""}>Knowledge Base</a></nav></header>
+nav a[aria-current]{background:#fff6e8;color:#45271f;padding:10px 14px;border-radius:12px;font-weight:700;text-decoration:none}.performance svg{display:block;margin:12px 0}.performance .line{display:flex;justify-content:space-between;gap:12px}.kb textarea{min-height:6rem}.kb label{display:block;font-weight:650}.kb textarea{font-weight:400}.kb summary{min-height:44px}</style><header><nav>Iverson Cookies <a href="/training" ${title==="All conversations"?'aria-current="page"':""}>All conversations</a><a href="/training/reviews" ${title==="Call reviews"?'aria-current="page"':""}>Call reviews</a><a href="/training/reviews?tab=knowledge" ${title==="Knowledge Base"?'aria-current="page"':""}>Knowledge Base</a></nav></header>
 `;
 }
 export function knowledgeForm({question="",entry,review,idx,skipped,offset=0,readOnly}) {
